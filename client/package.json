@@ -50,7 +50,8 @@
     "picomatch": ">=2.3.2",
     "underscore": ">=1.13.8",
     "serialize-javascript": ">=7.0.3",
-    "nth-check": "^2.1.1"
+    "nth-check": "^2.1.1",
+    "ws@>=8.0.0 <8.23.0": "^8.23.0"
   },
   "devDependencies": {
     "@craco/craco": "^7.1.0",
