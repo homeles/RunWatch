@@ -1,70 +1,39 @@
-# Getting Started with Create React App
+# RunWatch client
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+The React client uses React Router, Socket.IO, and CRACO. For the user walkthrough, see the [dashboard guide](../docs/dashboard.md). To run the client and server locally, follow the [development instructions](../README.md#development).
 
-## Available Scripts
+## Views and routes
 
-In the project directory, you can run:
+[App.js](src/App.js) defines the routes. [Layout.jsx](src/common/components/Layout.jsx) renders the organization selector, main navigation, GitHub App API counter, and connection status.
 
-### `npm start`
+| View | Route | Component |
+| --- | --- | --- |
+| Repository board | `/` | [Dashboard](src/features/dashboard/Dashboard.jsx) |
+| Repository | `/repository/:repoName` | [RepositoryView](src/features/repository/RepositoryView.jsx) |
+| Workflow history | `/workflow-history/:repoName/:workflowName` | [WorkflowHistory](src/features/workflows/WorkflowHistory.jsx) |
+| Run details | `/workflow/:id` | [WorkflowDetails](src/features/workflows/WorkflowDetails.jsx) |
+| Runners | `/runners` | [RunnersView](src/features/runners/RunnersView.jsx) |
+| Runner groups | `/runners?view=groups` | [RunnerGroups](src/features/runners/RunnerGroups.jsx) |
+| Statistics | `/stats` | [RepositoryStats](src/features/stats/RepositoryStats.jsx) |
+| Settings | `/settings` | [Settings](src/features/settings/Settings.jsx) |
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Use the [run and repository path helpers](src/common/utils/runs.js) to encode names such as `acme-cloud/web-platform` as one route parameter. [RunnerNavigation](src/features/runners/RunnerNavigation.jsx) builds URLs that preserve the organization and selected runner or group.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+The [organization context](src/common/context/OrgContext.js) reads the `org` query parameter for the board, runner inventory, and statistics. Detail views use the repository owner. Settings has its own installation selector for imports.
 
-### `npm test`
+## Data and live updates
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+[apiService.js](src/api/apiService.js) uses `REACT_APP_API_URL`. [socketService.js](src/api/socketService.js) opens one Socket.IO connection per tab at `/socket.io` using `REACT_APP_WEBSOCKET_URL` or the page origin. The [API counter](src/common/components/GitHubQuota.jsx) subscribes to `githubQuota` events and refreshes the shared snapshot every minute while the tab is visible. Demo mode hides the counter.
 
-### `npm run build`
+## Client checks
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Run these commands in `client/` after installing dependencies:
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+```bash
+npm test -- --ci --watchAll=false --runInBand
+npx tsc --noEmit
+npx eslint src/ --ext .js,.jsx,.ts,.tsx
+npm run build
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+The production build goes in `client/build/`. The [nginx configuration](nginx.conf) sends direct requests for client routes to `index.html` and proxies API and Socket.IO requests to the server.
