@@ -133,74 +133,7 @@ export const updateWorkflowJobs = async (runId, jobs) => {
   }
 };
 
-export const calculateWorkflowStats = async () => {
-  try {
-    const [
-      totalRuns,
-      successfulRuns,
-      failedRuns,
-      inProgressRuns,
-      recentRuns
-    ] = await Promise.all([
-      WorkflowRun.countDocuments({ 'run.conclusion': { $nin: ['skipped', 'cancelled'] } }),
-      WorkflowRun.countDocuments({ 'run.conclusion': 'success' }),
-      WorkflowRun.countDocuments({ 'run.conclusion': 'failure' }),
-      WorkflowRun.countDocuments({ 'run.status': 'in_progress' }),
-      WorkflowRun.find({
-        'run.created_at': { $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString() }
-      })
-        .sort({ 'run.created_at': -1 })
-        .select('repository workflow run')
-    ]);
-
-    // Get repository-specific stats (exclude skipped and cancelled from totals)
-    const repoStats = await WorkflowRun.aggregate([
-      {
-        $match: {
-          'run.conclusion': { $nin: ['skipped', 'cancelled'] }
-        }
-      },
-      {
-        $group: {
-          _id: '$repository.fullName',
-          totalRuns: { $sum: 1 },
-          successfulRuns: {
-            $sum: {
-              $cond: [{ $eq: ['$run.conclusion', 'success'] }, 1, 0]
-            }
-          },
-          failedRuns: {
-            $sum: {
-              $cond: [{ $eq: ['$run.conclusion', 'failure'] }, 1, 0]
-            }
-          },
-          avgDuration: {
-            $avg: {
-              $subtract: [
-                { $toDate: '$run.updated_at' },
-                { $toDate: '$run.created_at' }
-              ]
-            }
-          }
-        }
-      },
-      { $sort: { totalRuns: -1 } }
-    ]);
-
-    return {
-      totalRuns,
-      successfulRuns,
-      failedRuns,
-      inProgressRuns,
-      successRate: totalRuns ? (successfulRuns / totalRuns * 100).toFixed(2) : 0,
-      recentRuns,
-      repoStats
-    };
-  } catch (error) {
-    console.error('Error calculating workflow stats:', error);
-    throw error;
-  }
-};
+export { calculateWorkflowStats } from './dashboardService.js';
 
 export const processWorkflowJobEvent = async (payload) => {
   const { workflow_job, repository } = payload;

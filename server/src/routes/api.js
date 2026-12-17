@@ -16,6 +16,9 @@ router.get('/ngrok-verify', (req, res) => {
   res.status(200).json({ message: 'Ngrok verification successful', timestamp: new Date().toISOString() });
 });
 
+// Repository pages with per-workflow status counts and compact histories
+router.get('/board', workflowController.getWorkflowBoard);
+
 // Get all workflow runs
 router.get('/workflow-runs', workflowController.getAllWorkflowRuns);
 
