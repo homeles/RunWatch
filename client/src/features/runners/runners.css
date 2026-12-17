@@ -1,0 +1,180 @@
+.runners .runner-access {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: var(--pad);
+}
+.runners .runner-access .link {
+  display: inline-flex;
+}
+.runners .fleet-stat {
+  text-align: left;
+  min-width: 0;
+}
+.runners .fleet-stat:hover,
+.runners .fleet-stat[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+.runners .fleet-status,
+.runners .fleet-vis {
+  width: 100%;
+}
+.runners .fleet-vis b {
+  white-space: nowrap;
+}
+.runners .capacity-track {
+  background: var(--line);
+  border-radius: 2px;
+}
+.runners .capacity-track i {
+  flex: none;
+}
+.runners .search input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font: inherit;
+}
+.runners .search input::placeholder,
+.runners .runner-filters input::placeholder {
+  color: var(--muted);
+}
+.runners .search kbd {
+  flex: none;
+}
+.runners .runner-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0 var(--pad) 16px;
+}
+.runners .runner-filters .ctrl {
+  max-width: 100%;
+}
+.runners .runner-list {
+  min-width: 960px;
+}
+.runners .runner-list .tc:not(:last-child) {
+  padding-right: 10px;
+}
+.runners .runner-owner,
+.runners .tags,
+.runners .job-link,
+.runners .machine {
+  min-width: 0;
+  max-width: 100%;
+}
+.runners .runner-owner > span {
+  display: block;
+}
+.runners .runner-owner .job-link {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.runners .job-link a:hover {
+  text-decoration: underline;
+}
+.runners .runner-disclosure {
+  color: var(--dim);
+  padding: 7px 0;
+  width: 100%;
+  display: grid;
+  place-content: center;
+}
+.runners .machine:hover,
+.runners .runner-disclosure:hover,
+.runners .pill:hover,
+.runners .pill[aria-pressed='true'] {
+  color: var(--accent);
+}
+.runners .pill[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.runners .pill {
+  min-width: 0;
+  max-width: 100%;
+}
+.runners .runner-more {
+  flex: none;
+}
+.runners .runner-details {
+  display: block;
+  background: var(--layer);
+  border-bottom: 1px solid var(--line);
+}
+.runners .runner-details td {
+  display: block;
+  padding: 14px var(--pad);
+  overflow-wrap: anywhere;
+}
+.runners .runner-details .tags {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.runners footer {
+  flex-wrap: wrap;
+  gap: 10px;
+  height: auto;
+  padding-block: 17px;
+}
+
+@media (max-width: 1199px) {
+  .runners .runner-list {
+    --cols: 11% 17% 16% 10% 25% 1fr 14px;
+  }
+  .runners .runner-list .tc:nth-child(4) {
+    display: flex;
+  }
+  .runners .fleet-vis {
+    gap: 12px;
+  }
+  .runners .fleet-vis > div {
+    gap: 2px;
+  }
+}
+@media (max-width: 850px) {
+  .runners .titlebar,
+  .runners .fleet-table .ph {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .runners .fleet-table .ph {
+    height: auto;
+    padding-block: 14px;
+  }
+  .app.runners .fleet-table .ph .search {
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .runners .fleet-vis {
+    flex-wrap: wrap;
+  }
+  .runners .fleet-vis > div {
+    min-width: 70px;
+  }
+}
+@media (max-width: 650px) {
+  .runners .fleet-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .runners .fleet-stat {
+    flex-direction: row;
+    padding-block: 10px;
+    gap: 10px;
+    align-items: center;
+  }
+  .runners .fleet-status {
+    width: 95px;
+    flex: none;
+  }
+  .runners .fleet-vis b {
+    font-size: 22px;
+  }
+  .runners .fleet-vis small {
+    font-size: 14px;
+  }
+}

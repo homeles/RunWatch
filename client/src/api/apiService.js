@@ -1,15 +1,10 @@
 import axios from 'axios';
-import io from 'socket.io-client';
 
 // Sanitize external values before embedding in log messages to prevent log injection.
-const sanitizeLog = (v) => (v == null ? '' : String(v).replace(/[\r\n\t\x00-\x1F\x7F]/g, ' '));
+const sanitizeLog = (v) => (v == null ? '' : String(v).replace(/\p{Cc}/gu, ' '));
 
 // Use the environment variables, falling back to development defaults if not set
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost/api';
-const WS_URL = process.env.REACT_APP_WEBSOCKET_URL || 'ws://localhost';
-
-console.log('Using API URL:', API_URL);
-console.log('Using WebSocket URL:', WS_URL);
 
 // Axios instance with 429 retry logic (exponential backoff)
 const api = axios.create();
@@ -25,14 +20,13 @@ api.interceptors.response.use(undefined, async (error) => {
   return Promise.reject(error);
 });
 
-// Create socket connection with environment-aware configuration
-export const socket = io(WS_URL, {
-  transports: ['websocket'],
-  path: '/socket.io'
-});
-
 // API Services
 const apiService = {
+  async getBoard(params, signal) {
+    const { data } = await api.get(`${API_URL}/board`, { params, signal });
+    return data.data;
+  },
+
   // Get all workflow runs
   getWorkflowRuns: async (page = 1, pageSize = 30, search = '', status = 'all') => {
     try {
@@ -116,9 +110,9 @@ const apiService = {
   },
 
   // Get workflow statistics
-  getWorkflowStats: async () => {
+  getWorkflowStats: async (days = 0) => {
     try {
-      const response = await api.get(`${API_URL}/stats`);
+      const response = await api.get(`${API_URL}/stats`, { params: { days } });
       return response.data.data || {};
     } catch (error) {
       console.error('Error fetching workflow stats:', error);
@@ -253,17 +247,6 @@ const apiService = {
       return response.data.data;
     } catch (error) {
       console.error('Error fetching job metrics:', error);
-      throw error;
-    }
-  },
-
-  // Get the status of the database
-  getDatabaseStatus: async () => {
-    try {
-      const response = await api.get(`${API_URL}/db/status`);
-      return response.data.data || {};
-    } catch (error) {
-      console.error('Error fetching database status:', error);
       throw error;
     }
   },
