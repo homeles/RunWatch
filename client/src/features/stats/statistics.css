@@ -1,0 +1,130 @@
+.stats .stats-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.stats .stats-select > .icon {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+}
+.app.stats .stats-select select.ctrl {
+  padding-left: 35px;
+}
+.stats .stats-refresh {
+  color: var(--muted);
+  padding: 4px;
+}
+.stats .stats-refresh:hover,
+.stats .machine:hover {
+  color: var(--accent);
+}
+.stats .rates {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.stats .rates .ph {
+  flex: none;
+}
+.stats .orgstats {
+  overflow-y: auto;
+  padding-bottom: var(--pad);
+}
+.stats .orow small,
+.stats .orow strong {
+  flex: none;
+}
+.stats .stat-list {
+  min-width: 780px;
+}
+.stats .stat-list .tds {
+  position: relative;
+}
+.stats .stat-list .machine {
+  min-width: 0;
+  max-width: 100%;
+  padding-right: 12px;
+}
+.stats .stat-list .machine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.stats .stat-list .machine:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.stats .stat-list .tc {
+  font-variant-numeric: tabular-nums;
+}
+.stats .stat-list .tc:nth-child(2) {
+  padding-right: 12px;
+}
+.stats footer {
+  flex-wrap: wrap;
+  height: auto;
+  gap: 10px;
+  padding-block: 17px;
+}
+
+/* Keep stored totals accessible in the horizontal scroller on small screens. */
+@media (max-width: 1199px) {
+  .stats .stat-list {
+    --cols: 26% 19% 14% 10% 10% 1fr 16px;
+  }
+  .stats .stat-list .tc:nth-child(3) {
+    display: flex;
+  }
+}
+@media (max-width: 1000px) {
+  .app.stats .stat-top {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+  .stats .rates {
+    max-height: 250px;
+  }
+  .stats .statsline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 18px;
+  }
+  .stats .metric:nth-child(even) {
+    border: none;
+  }
+}
+@media (max-width: 560px) {
+  .stats .titlebar,
+  .stats .ph {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .stats .ph {
+    height: auto;
+    min-height: 60px;
+    padding-block: 12px;
+  }
+  .stats .metric b {
+    font-size: 25px;
+    overflow-wrap: anywhere;
+  }
+  .stats .tools {
+    flex-wrap: wrap;
+  }
+  .stats .statday {
+    margin-inline: 43px 22px;
+  }
+  .stats .rates .quiet {
+    display: none;
+  }
+  .stats .orow > div:first-child {
+    flex-wrap: wrap;
+  }
+  .stats .orow small {
+    order: 1;
+    width: 100%;
+  }
+  .stats .orow b {
+    max-width: 70%;
+  }
+}

@@ -1,443 +1,368 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Title,
-  Tooltip as ChartTooltip,
-  Legend,
-  ArcElement,
-  PointElement,
-  LineElement,
-} from 'chart.js';
-import { Bar, Pie, Line } from 'react-chartjs-2';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import apiService from '../../api/apiService';
-import { formatDuration } from '../../common/utils/statusHelpers';
-import { useNavigate } from 'react-router-dom';
+import { Icon, Legend, PageState } from '../../common/components/Watch';
+import { useOrg } from '../../common/context/OrgContext';
+import { formatMs, percent, repoPath, shortDate } from '../../common/utils/runs';
+import { dailyOutcomes, passRate, sortRepositories, statisticsCsv, summarizeStats } from './statistics';
+import './statistics.css';
 
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Title,
-  ChartTooltip,
-  Legend,
-  ArcElement,
-  PointElement,
-  LineElement
-);
+const ranges = [0, 7, 30, 90];
+const rangeName = (days) => (days ? `Last ${days} days` : 'All history');
+const format = (count) => count.toLocaleString('en-US');
+const quantity = (n, word, plural = `${word}s`) => `${format(n)} ${n === 1 ? word : plural}`;
+const rateLabel = (row) => percent(row.successfulRuns, row.successfulRuns + row.failedRuns);
+const barWidth = (row) => `${(passRate(row) ?? 0) * 100}%`;
+const previewCount = 4;
 
-const RepositoryStats = () => {
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const navigate = useNavigate();
+function exportCsv(repos, days, legacy) {
+  const blob = new Blob([statisticsCsv(repos, legacy)], { type: 'text/csv;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `runwatch-statistics-${days ? `${days}d` : 'all-history'}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
 
-  const processStats = (data) => {
-    const orgStats = {};
-    data.repoStats?.forEach(repo => {
-      const [orgName] = repo._id.split('/');
-      if (!orgStats[orgName]) {
-        orgStats[orgName] = {
-          totalRuns: 0,
-          successfulRuns: 0,
-          failedRuns: 0,
-          repositories: [],
-          avgDuration: 0,
-          durations: []
-        };
-      }
-      orgStats[orgName].repositories.push(repo);
-      orgStats[orgName].totalRuns += repo.totalRuns;
-      orgStats[orgName].successfulRuns += repo.successfulRuns;
-      orgStats[orgName].failedRuns += repo.failedRuns;
-      if (repo.avgDuration) {
-        orgStats[orgName].durations.push(repo.avgDuration);
-      }
-    });
-
-    Object.values(orgStats).forEach(org => {
-      org.avgDuration = org.durations.length
-        ? org.durations.reduce((acc, curr) => acc + curr, 0) / org.durations.length
-        : 0;
-    });
-
-    return { ...data, orgStats };
-  };
-
-  const prepareOrgChartData = (orgStats) => {
-    if (!orgStats) return null;
-    const orgLabels = Object.keys(orgStats);
-    const successData = orgLabels.map(org => orgStats[org].successfulRuns);
-    const failureData = orgLabels.map(org => orgStats[org].failedRuns);
-    const successRates = orgLabels.map(org =>
-      orgStats[org].totalRuns ? (orgStats[org].successfulRuns / orgStats[org].totalRuns * 100).toFixed(1) : 0
-    );
-
-    return {
-      overview: {
-        labels: orgLabels,
-        datasets: [
-          {
-            label: 'Successful Runs',
-            data: successData,
-            backgroundColor: 'rgba(103, 223, 112, 0.6)',
-            borderColor: 'rgba(103, 223, 112, 1)',
-            borderWidth: 1,
-          },
-          {
-            label: 'Failed Runs',
-            data: failureData,
-            backgroundColor: 'rgba(255, 180, 171, 0.6)',
-            borderColor: 'rgba(255, 180, 171, 1)',
-            borderWidth: 1,
-          }
-        ]
-      },
-      successRates: {
-        labels: orgLabels,
-        datasets: [{
-          label: 'Success Rate (%)',
-          data: successRates,
-          backgroundColor: 'rgba(162, 201, 255, 0.6)',
-          borderColor: 'rgba(162, 201, 255, 1)',
-          borderWidth: 1,
-        }]
-      }
-    };
-  };
-
-  const fetchStats = async () => {
-    try {
-      setLoading(true);
-      const data = await apiService.getWorkflowStats();
-      const processedData = processStats(data);
-      setStats(processedData);
-      setError(null);
-    } catch (err) {
-      setError('Failed to fetch workflow statistics. Please try again later.');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchStats();
-  }, []);
-
-  const trendData = React.useMemo(() => {
-    if (!stats?.recentRuns) return { labels: [], datasets: [] };
-    const today = new Date();
-    const days = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setDate(today.getDate() - (6 - i));
-      return d.toISOString().split('T')[0];
-    });
-    const timeLabels = days.map(date =>
-      new Date(date).toLocaleDateString('en-US', { weekday: 'short' })
-    );
-    const recentRuns = stats.recentRuns || [];
-    const counts = days.map(date =>
-      recentRuns.filter(r => r.run?.created_at?.startsWith(date)).length
-    );
-    return {
-      labels: timeLabels,
-      datasets: [{
-        label: 'Workflow Activity',
-        data: counts,
-        borderColor: 'rgba(162, 201, 255, 1)',
-        backgroundColor: 'rgba(162, 201, 255, 0.15)',
-        tension: 0.4,
-        fill: true,
-        pointBackgroundColor: 'rgba(162, 201, 255, 1)',
-        pointRadius: 3,
-      }],
-    };
-  }, [stats]);
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-[50vh]">
-        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+function Metrics({ totals, organizations, repos, legacy }) {
+  const orgCount = quantity(organizations.length, 'organization');
+  return (
+    <article className="pane statsline">
+      <div className="metric">
+        <div>{legacy ? 'Reported runs' : 'Stored runs'}</div>
+        <b>{format(totals.totalRuns)}</b>
+        <small>
+          {orgCount} · {quantity(repos.length, 'repository', 'repositories')}
+        </small>
       </div>
-    );
-  }
+      <div className="metric">
+        <div>Passed</div>
+        <b className="S">{format(totals.successfulRuns)}</b>
+        <small>Across {orgCount}</small>
+      </div>
+      <div className="metric">
+        <div>Failed</div>
+        <b className="F">{format(totals.failedRuns)}</b>
+        <small>
+          {legacy
+            ? 'Reported failures only'
+            : `Includes ${quantity(totals.startupFailures, 'startup failure')}`}
+        </small>
+      </div>
+      <div className="metric">
+        <div>Pass rate</div>
+        <b className="R">{rateLabel(totals)}</b>
+        <small>Based on {quantity(totals.successfulRuns + totals.failedRuns, 'run')}</small>
+      </div>
+    </article>
+  );
+}
 
-  if (error || !stats) {
-    return (
-      <div className="mt-8 text-center">
-        <p className="text-error">{error || 'Statistics not available'}</p>
+function DailyOutcomes({ series }) {
+  const peak = Math.max(2, ...series.map((day) => day.passed + day.failed));
+  const intervals = peak < 5 ? 2 : 4;
+  const step = Math.ceil(peak / intervals);
+  const scale = step * intervals;
+  return (
+    <article className="pane daily">
+      <div className="ph">
+        <h2>Daily outcomes</h2>
+        <span className="quiet">Last {series.length} days</span>
+        <div className="space" />
+        <Legend />
+      </div>
+      <div className="bars statday" role="group" aria-label={`Last ${series.length} days in UTC`}>
+        {Array.from({ length: intervals + 1 }, (_, index) => (
+          <div
+            className="gridline"
+            key={index}
+            style={{ bottom: `${(index * 100) / intervals}%` }}
+            aria-hidden="true"
+          >
+            <span>{index * step}</span>
+          </div>
+        ))}
+        <div className="bars-in">
+          {series.map(({ date, passed, failed }, index) => {
+            const label = `${date} UTC: ${format(passed)} passed, ${format(failed)} failed`;
+            const showDate = index === series.length - 1 || (index % 3 === 0 && index < series.length - 2);
+            return (
+              <div className="col" key={date} title={label} role="img" aria-label={label}>
+                {passed > 0 && <div className="piece S" style={{ height: `${(passed * 100) / scale}%` }} />}
+                {failed > 0 && <div className="piece F" style={{ height: `${(failed * 100) / scale}%` }} />}
+                {showDate && <div className="xlab">{shortDate(date)}</div>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function OrganizationRates({ organizations, days, onRefresh }) {
+  return (
+    <article className="pane rates">
+      <div className="ph">
+        <h2>Pass rate by organization</h2>
+        <div className="space" />
+        <span className="quiet">{rangeName(days)}</span>
         <button
-          onClick={fetchStats}
-          className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-xl text-sm hover:bg-primary/20"
+          className="stats-refresh"
+          aria-label="Refresh statistics"
+          title="Refresh statistics"
+          onClick={onRefresh}
         >
-          <span className="material-symbols-outlined text-base">refresh</span>
-          Retry
+          <Icon name="refresh" size={15} />
         </button>
       </div>
-    );
-  }
+      <div className="orgstats">
+        {organizations.map((row) => (
+          <div key={row.name} className="orow">
+            <div>
+              <b className="ellip" title={row.name}>
+                {row.name}
+              </b>
+              <small>
+                {format(row.successfulRuns)} of {format(row.successfulRuns + row.failedRuns)} passed
+              </small>
+              <div className="space" />
+              <strong>{rateLabel(row)}</strong>
+            </div>
+            <div className="mini-track">
+              <div className="S" style={{ width: barWidth(row) }} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </article>
+  );
+}
 
-  const chartScales = {
-    y: {
-      beginAtZero: true,
-      grid: { color: 'rgba(65,71,82,0.4)' },
-      ticks: { color: '#8b919d' },
-      border: { color: 'rgba(65,71,82,0.4)' },
-    },
-    x: {
-      grid: { display: false },
-      ticks: { color: '#8b919d' },
-      border: { color: 'rgba(65,71,82,0.4)' },
-    },
-  };
+function RepositoryRow({ repo }) {
+  const [owner, name] = repo._id.split('/');
+  const title =
+    repo.avgDuration == null ? repo._id : `${repo._id} · Average duration: ${formatMs(repo.avgDuration)}`;
+  return (
+    <tr className="tr tds">
+      <td className="tc">
+        <Link className="machine" title={title} aria-label={repo._id} to={repoPath(repo._id)}>
+          <Icon name="repo" />
+          <b className="ellip">{name || repo._id}</b>
+        </Link>
+      </td>
+      <td className="tc">
+        <span className="ellip" title={owner}>
+          {owner}
+        </span>
+      </td>
+      <td className="tc">{format(repo.totalRuns)}</td>
+      <td className="tc">{format(repo.successfulRuns)}</td>
+      <td className="tc">
+        <span className="F">{format(repo.failedRuns)}</span>
+      </td>
+      <td className="tc">
+        <span className="meter-stat">
+          <span className="bar-bg">
+            <i style={{ width: barWidth(repo) }} />
+          </span>
+          {rateLabel(repo)}
+        </span>
+      </td>
+      <td className="tc">
+        <Icon name="right" />
+      </td>
+    </tr>
+  );
+}
 
-  const globalSuccessRate = (() => {
-    if (!stats.orgStats) return null;
-    const totalSuccess = Object.values(stats.orgStats).reduce((a, o) => a + o.successfulRuns, 0);
-    const totalRuns = Object.values(stats.orgStats).reduce((a, o) => a + o.totalRuns, 0);
-    return totalRuns ? (totalSuccess / totalRuns * 100).toFixed(1) : null;
-  })();
+function RepositoryList({ repos, sort, onSort, totals, legacy }) {
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? repos : repos.slice(0, previewCount);
+  const columns = [
+    'Repository',
+    'Organization',
+    legacy ? 'Reported runs' : 'Stored runs',
+    'Passed',
+    'Failed',
+    'Pass rate',
+    '',
+  ];
+  return (
+    <>
+      <article className="pane ranked">
+        <div className="ph">
+          <h2>Repositories</h2>
+          <span className="tag K">{format(repos.length)}</span>
+          <div className="space" />
+          <label className="stats-select">
+            <Icon name="sort" size={16} />
+            <select
+              className="ctrl"
+              aria-label="Sort repositories"
+              value={sort}
+              onChange={(e) => onSort(e.target.value)}
+            >
+              <option value="failed">Most failures</option>
+              <option value="total">Most runs</option>
+              <option value="rate">Lowest pass rate</option>
+              <option value="name">Repository A–Z</option>
+            </select>
+          </label>
+        </div>
+        <div className="table-scroll">
+          <table className="tbl stat-list" aria-label="Repository statistics" id="repository-statistics">
+            <thead>
+              <tr className="tr ths">
+                {columns.map((label) => (
+                  <th className="tc" key={label} scope="col">
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((repo) => (
+                <RepositoryRow key={repo._id} repo={repo} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </article>
+      <footer>
+        <span>
+          <Icon name="info" size={16} />
+          Pass rate = passed ÷ (passed + failed).{' '}
+          {!legacy &&
+            `Excludes ${format(totals.skippedRuns)} skipped, ${format(totals.cancelledRuns)} cancelled and ${format(totals.activeRuns)} active.`}
+        </span>
+        <div className="space" />
+        {repos.length > previewCount && (
+          <button
+            className="link"
+            aria-controls="repository-statistics"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? `Show top ${previewCount}` : `All ${format(repos.length)} repositories`}
+            <Icon name={expanded ? 'up' : 'arrow'} size={15} />
+          </button>
+        )}
+      </footer>
+    </>
+  );
+}
+
+export default function RepositoryStats() {
+  const { org, setOrganizations } = useOrg();
+  const [days, setDays] = useState(0);
+  const [sort, setSort] = useState('failed');
+  const [refresh, setRefresh] = useState(0);
+  const [result, setResult] = useState(null);
+  const retry = () => setRefresh((value) => value + 1);
+
+  useEffect(() => {
+    let current = true;
+    setResult(null);
+    apiService
+      .getWorkflowStats(days)
+      .then((data) => {
+        if (!current) return;
+        // The Pages demo's fixture calls the same collection `repositories`.
+        if (!data.repoStats && data.repositories) {
+          const recentRuns = data.repositories.flatMap((repo) =>
+            (repo.recentRuns || []).map((run) => ({ run, repository: { fullName: repo._id } }))
+          );
+          data = { ...data, repoStats: data.repositories, recentRuns };
+        }
+        setResult({ data, receivedAt: Date.now() });
+      })
+      .catch(() => {
+        if (current) setResult({ error: 'Could not load workflow statistics.' });
+      });
+    return () => {
+      current = false;
+    };
+  }, [days, refresh]);
+
+  const data = result?.data;
+  const legacy = !!data && !Array.isArray(data.daily);
+  const reportedDays = legacy ? 0 : days;
+  useEffect(() => {
+    if (!data?.repoStats?.length) return;
+    const owners = data.repoStats.map((row) => row._id?.split('/')[0]).filter(Boolean);
+    setOrganizations?.((known) => [...new Set([...known, ...owners])]);
+  }, [data, setOrganizations]);
+  const summary = useMemo(() => summarizeStats(data?.repoStats, org), [data, org]);
+  const repos = useMemo(() => sortRepositories(summary.repos, sort), [summary.repos, sort]);
+  const series = useMemo(
+    () => data && dailyOutcomes(data, org, days, result.receivedAt),
+    [data, org, days, result]
+  );
 
   return (
-    <div className="pb-12">
-      {/* Header */}
-      <header className="mb-10">
-        <h2 className="text-3xl font-extrabold tracking-tight text-on-surface mb-2">Statistics</h2>
-        <p className="text-outline text-sm">
-          System-wide performance metrics and velocity analysis for CI/CD pipelines.
-        </p>
-      </header>
-
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-        {/* Total Organizations */}
-        <div className="bg-surface-container-low p-6 rounded-lg relative overflow-hidden border-l-4 border-primary">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-xs font-bold text-outline tracking-widest uppercase mb-1">Total Organizations</p>
-              <h3 className="text-4xl font-black text-on-surface tracking-tighter">
-                {stats.orgStats ? Object.keys(stats.orgStats).length : 0}
-              </h3>
-            </div>
-            <span className="material-symbols-outlined text-primary/20 text-4xl">corporate_fare</span>
-          </div>
-          <div className="mt-4 flex items-center text-xs text-secondary font-medium">
-            <span className="material-symbols-outlined text-xs mr-1">trending_up</span>
-            <span>Stable enterprise context</span>
-          </div>
+    <div className="app stats">
+      <div className="titlebar">
+        <div className="heading">
+          <h1>Statistics</h1>
         </div>
-
-        {/* Total Repositories */}
-        <div className="bg-surface-container-low p-6 rounded-lg relative overflow-hidden border-l-4 border-secondary">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-xs font-bold text-outline tracking-widest uppercase mb-1">Total Repositories</p>
-              <h3 className="text-4xl font-black text-on-surface tracking-tighter">
-                {stats.repoStats?.length || 0}
-              </h3>
-            </div>
-            <span className="material-symbols-outlined text-secondary/20 text-4xl">folder_zip</span>
-          </div>
-          <div className="mt-4 flex items-center text-xs text-primary font-medium">
-            <span className="material-symbols-outlined text-xs mr-1">add</span>
-            <span>Active repositories</span>
-          </div>
-        </div>
-
-        {/* Total Workflow Runs */}
-        <div className="bg-surface-container-low p-6 rounded-lg relative overflow-hidden border-l-4 border-tertiary">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-xs font-bold text-outline tracking-widest uppercase mb-1">Total Workflow Runs</p>
-              <h3 className="text-4xl font-black text-on-surface tracking-tighter">
-                {(stats.totalRuns || 0).toLocaleString()}
-              </h3>
-            </div>
-            <span className="material-symbols-outlined text-tertiary/20 text-4xl">rocket_launch</span>
-          </div>
-          <div className="mt-4 flex items-center text-xs text-secondary font-medium">
-            <span className="material-symbols-outlined text-xs mr-1">insights</span>
-            <span>
-              {globalSuccessRate ? `${globalSuccessRate}% success rate avg` : 'No run data yet'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Organization Overview Chart */}
-      <section className="bg-surface-container mb-10 rounded-lg p-8">
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h4 className="text-lg font-bold text-on-surface">Organization Overview</h4>
-            <p className="text-xs text-outline uppercase tracking-widest mt-1">Aggregate Health &amp; Reliability Index</p>
-          </div>
-          <div className="flex items-center space-x-6">
-            <div className="flex items-center space-x-2">
-              <span className="w-3 h-3 rounded-full bg-secondary inline-block"></span>
-              <span className="text-xs text-outline font-semibold uppercase">Success</span>
-            </div>
-            <div className="flex items-center space-x-2">
-              <span className="w-3 h-3 rounded-full bg-error inline-block"></span>
-              <span className="text-xs text-outline font-semibold uppercase">Failure</span>
-            </div>
-            <button
-              onClick={fetchStats}
-              title="Refresh"
-              className="text-outline hover:text-primary transition-colors ml-2"
+        <div className="tools">
+          <label className="stats-select">
+            <Icon name="calendar" size={16} />
+            <select
+              className="ctrl"
+              aria-label="Statistics date range"
+              value={reportedDays}
+              disabled={legacy}
+              onChange={(e) => setDays(Number(e.target.value))}
             >
-              <span className="material-symbols-outlined text-sm">refresh</span>
-            </button>
-          </div>
-        </div>
-        <div className="h-[300px]">
-          <Bar
-            data={prepareOrgChartData(stats.orgStats)?.overview}
-            options={{
-              responsive: true,
-              maintainAspectRatio: false,
-              plugins: {
-                legend: { display: false },
-                tooltip: { backgroundColor: '#1c2026', titleColor: '#dfe2eb', bodyColor: '#8b919d' },
-              },
-              scales: chartScales,
-            }}
-          />
-        </div>
-      </section>
-
-      {/* Dual Column: Success Rates + Weekly Trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
-        {/* Success Rates by Organization — horizontal progress bars */}
-        <div className="bg-surface-container-low p-8 rounded-lg">
-          <h4 className="text-sm font-bold text-outline uppercase tracking-[0.2em] mb-8">
-            Success Rates by Organization
-          </h4>
-          <div className="space-y-6">
-            {stats.orgStats && Object.entries(stats.orgStats).map(([orgName, orgData]) => {
-              const rate = orgData.totalRuns
-                ? (orgData.successfulRuns / orgData.totalRuns * 100)
-                : 0;
-              const isLow = rate < 70;
-              return (
-                <div key={orgName} className="space-y-2">
-                  <div className="flex justify-between items-end">
-                    <span className="text-sm font-bold text-on-surface">{orgName}</span>
-                    <span className={`text-xs font-mono ${isLow ? 'text-error' : 'text-secondary'}`}>
-                      {rate.toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full bg-surface-container-highest rounded-full overflow-hidden">
-                    <div
-                      className={`h-full ${isLow ? 'bg-error' : 'bg-secondary'}`}
-                      style={{ width: `${rate}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Weekly Activity Trend */}
-        <div className="bg-surface-container-low p-8 rounded-lg">
-          <h4 className="text-sm font-bold text-outline uppercase tracking-[0.2em] mb-8">
-            Weekly Activity Trend
-          </h4>
-          <div className="h-[200px]">
-            <Line
-              data={trendData}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: { display: false },
-                  tooltip: { backgroundColor: '#1c2026', titleColor: '#dfe2eb', bodyColor: '#8b919d' },
-                },
-                scales: chartScales,
-              }}
-            />
-          </div>
+              {ranges.map((range) => (
+                <option key={range} value={range}>
+                  {rangeName(range)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="ctrl"
+            disabled={!repos.length}
+            onClick={() => exportCsv(repos, reportedDays, legacy)}
+          >
+            <Icon name="download" size={16} />
+            Export CSV
+          </button>
         </div>
       </div>
-
-      {/* Repository Breakdown Table */}
-      <section className="bg-surface-container rounded-lg overflow-hidden border border-outline-variant/10">
-        <div className="px-8 py-6 border-b border-outline-variant/10 flex justify-between items-center">
-          <div>
-            <h4 className="text-lg font-bold text-on-surface">Repository Breakdown</h4>
-            <p className="text-xs text-outline uppercase tracking-widest mt-0.5">Performance Granularity</p>
+      {legacy && (
+        <p className="notice">
+          This server reports all history only. Reported totals exclude skipped and cancelled runs.
+        </p>
+      )}
+      <PageState
+        loading={!result}
+        error={result?.error}
+        retry={retry}
+        empty={data && !repos.length ? 'No runs in this organization or date range.' : ''}
+      />
+      {!!repos.length && (
+        <>
+          <Metrics {...summary} legacy={legacy} />
+          <div className="splitrow stat-top">
+            <DailyOutcomes series={series} />
+            <OrganizationRates organizations={summary.organizations} days={reportedDays} onRefresh={retry} />
           </div>
-        </div>
-        <table className="w-full text-left">
-          <thead className="bg-surface-container-low/50">
-            <tr>
-              <th className="px-8 py-4 text-[10px] font-bold text-outline uppercase tracking-widest">
-                Repository Name
-              </th>
-              <th className="px-8 py-4 text-[10px] font-bold text-outline uppercase tracking-widest">
-                Success Rate
-              </th>
-              <th className="px-8 py-4 text-[10px] font-bold text-outline uppercase tracking-widest text-center">
-                Total Runs
-              </th>
-              <th className="px-8 py-4 text-[10px] font-bold text-outline uppercase tracking-widest text-right">
-                Avg Duration
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-outline-variant/10">
-            {stats.repoStats?.map((repo) => {
-              const rate = repo.totalRuns
-                ? (repo.successfulRuns / repo.totalRuns * 100)
-                : 0;
-              const isLow = rate < 70;
-              const repoShortName = repo._id.includes('/')
-                ? repo._id.split('/')[1]
-                : repo._id;
-              return (
-                <tr
-                  key={repo._id}
-                  onClick={() => navigate(`/repository/${encodeURIComponent(repo._id)}`)}
-                  className="hover:bg-surface-container-high transition-colors group cursor-pointer"
-                >
-                  <td className="px-8 py-5">
-                    <div className="flex items-center">
-                      <span className="material-symbols-outlined text-outline text-lg mr-3">code</span>
-                      <span className="text-sm font-bold text-on-surface group-hover:text-primary transition-colors">
-                        {repoShortName}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-8 py-5">
-                    <div className="flex items-center space-x-3">
-                      <span className={`text-sm font-mono ${isLow ? 'text-error' : 'text-secondary'}`}>
-                        {rate.toFixed(1)}%
-                      </span>
-                      <div className="w-16 h-1 bg-surface-container-highest rounded-full overflow-hidden">
-                        <div
-                          className={`h-full ${isLow ? 'bg-error' : 'bg-secondary'}`}
-                          style={{ width: `${rate}%` }}
-                        />
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-8 py-5 text-center text-sm font-mono text-outline">
-                    {repo.totalRuns}
-                  </td>
-                  <td className="px-8 py-5 text-right text-sm font-mono text-on-surface">
-                    {formatDuration(repo.avgDuration)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </section>
+          <RepositoryList
+            key={`${org}:${days}`}
+            repos={repos}
+            sort={sort}
+            onSort={setSort}
+            totals={summary.totals}
+            legacy={legacy}
+          />
+        </>
+      )}
     </div>
   );
-};
-
-export default RepositoryStats;
+}

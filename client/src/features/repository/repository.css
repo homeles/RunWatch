@@ -1,0 +1,51 @@
+.repository .repo-top {
+  height: auto;
+  min-height: 234px;
+}
+.repository .wfcell {
+  min-width: 0;
+  max-width: 100%;
+  padding-right: 12px;
+}
+.repository .wfcell small {
+  flex-wrap: wrap;
+}
+.repository .widebar:empty {
+  background: var(--line);
+}
+.repository .totals {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.repository .repos-list .failtext {
+  padding-right: 8px;
+}
+.repository .wf-table .ph {
+  flex-wrap: wrap;
+}
+/* Keep failure details visible at every width, scrolling only the table when needed. */
+.repository .table-scroll .repos-list {
+  min-width: 900px;
+}
+.repository .repos-list .tc:nth-child(6) {
+  display: flex;
+}
+@media (max-width: 1370px) {
+  .repository .repos-list {
+    --cols: minmax(175px, 26fr) minmax(142px, 14fr) 210px 7fr minmax(80px, 10fr) minmax(130px, 20fr) 17px;
+  }
+}
+@media (max-width: 470px) {
+  .repository .repo-activity .activity .col:not(:first-child):not(:nth-child(13)):not(:last-child) .xlab {
+    display: none;
+  }
+  .repository .repo-activity .ph .legend {
+    gap: 8px;
+  }
+  .repository .wf-table .ph h2 {
+    width: 100%;
+  }
+  .repository .wf-table .ph .space {
+    display: none;
+  }
+}

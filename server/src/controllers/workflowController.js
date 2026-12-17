@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import WorkflowRun from '../models/WorkflowRun.js';
 import { successResponse, errorResponse } from '../utils/responseHandler.js';
 import * as workflowService from '../services/workflowService.js';
+import { getBoard, DashboardQueryError } from '../services/dashboardService.js';
 
 // Middleware: restrict backup/restore endpoints to requests bearing a valid ADMIN_API_TOKEN.
 // IP-based allowlists are unreliable behind Docker/Nginx (backend sees the proxy's private IP,
@@ -212,11 +213,21 @@ export const getRepoWorkflowRuns = async (req, res) => {
   }
 };
 
+export const getWorkflowBoard = async (req, res) => {
+  try {
+    return successResponse(res, await getBoard(req.query));
+  } catch (error) {
+    if (error instanceof DashboardQueryError) return errorResponse(res, error.message, 400);
+    return errorResponse(res, 'Error retrieving workflow board', 500, error);
+  }
+};
+
 export const getWorkflowStats = async (req, res) => {
   try {
-    const stats = await workflowService.calculateWorkflowStats();
+    const stats = await workflowService.calculateWorkflowStats(req.query.days);
     return successResponse(res, stats);
   } catch (error) {
+    if (error instanceof DashboardQueryError) return errorResponse(res, error.message, 400);
     return errorResponse(res, 'Error retrieving workflow statistics', 500, error);
   }
 };

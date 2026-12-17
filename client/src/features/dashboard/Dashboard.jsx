@@ -1,805 +1,574 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import apiService from '../../api/apiService';
-import { setupSocketListeners, socket, defaultAlertConfig } from '../../api/socketService';
-import { formatDuration, formatDate } from '../../common/utils/statusHelpers';
-import { ToastContainer } from 'react-toastify';
+import { useOrg } from '../../common/context/OrgContext';
+import { useRunEvents } from '../../common/hooks/useRunEvents';
+import { HistoryStrip, Icon, PageState, Pager, StatusBadge, StatusIcon } from '../../common/components/Watch';
+import {
+  durationMs,
+  formatMs,
+  githubRepoUrl,
+  historyPath,
+  relativeTime,
+  repoPath,
+  runPath,
+  statusKey,
+  statuses,
+} from '../../common/utils/runs';
+import { jobTotals, loadBoard, readPreference, savePreference } from './board';
+import './dashboard.css';
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+const primaryStatuses = ['failure', 'in_progress', 'queued', 'success', 'skipped'];
+const pageSizes = [6, 12, 30, 50, 100];
+const maxPins = 30; // Bound the size of the pinned filter sent in the URL.
+const pinKey = 'runwatch.pinnedRepos';
+const validStatus = (key) =>
+  Object.hasOwn(statuses, key) && !['online', 'offline', 'idle', 'busy'].includes(key);
 
-const timeAgo = (dateStr) => {
-  if (!dateStr) return '';
-  const diff = Math.floor((Date.now() - new Date(dateStr)) / 1000);
-  if (diff < 60) return `${diff}s ago`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
-};
-
-const getDotClass = (run) => {
-  const activeStatuses = ['in_progress', 'queued', 'waiting', 'pending', 'requested'];
-  if (activeStatuses.includes(run.status)) {
-    return run.status === 'in_progress' ? 'bg-primary animate-pulse' : 'bg-tertiary animate-pulse';
+function Timing({ item, now, threshold }) {
+  const { run, jobs = [] } = item;
+  const key = statusKey(run);
+  const elapsed = durationMs(item, now);
+  const time = formatMs(elapsed);
+  const total = item.jobCount ?? jobs.length;
+  const done = item.completedJobs ?? jobs.filter((j) => j.status === 'completed').length;
+  if (key === 'in_progress')
+    return (
+      <span className="time">
+        {total > 0 && (
+          <>
+            <span className="R">
+              {done} of {total} jobs
+            </span>
+            <i />
+          </>
+        )}
+        {time}
+      </span>
+    );
+  if (['queued', 'pending', 'waiting', 'requested'].includes(key)) {
+    const slow = key === 'queued' && elapsed >= threshold * 60000;
+    return (
+      <span className={`time ${slow ? 'Q' : ''}`}>
+        <Icon name={slow ? 'alert' : 'queue'} size={15} />
+        {key === 'queued' ? 'Queued' : 'Waiting'} {time}
+      </span>
+    );
   }
-  switch (run.conclusion) {
-    case 'success': return 'bg-secondary';
-    case 'failure': return 'bg-error';
-    case 'cancelled':
-    case 'skipped': return 'bg-outline-variant';
-    case 'timed_out':
-    case 'action_required':
-    case 'neutral': return 'bg-tertiary';
-    default: return 'bg-outline-variant';
-  }
-};
-
-const CARD_BORDER_COLORS = ['border-secondary', 'border-primary', 'border-tertiary', 'border-error'];
-
-// Compute success-rate-based border color for a repo card
-const getRepoBorderColor = (repoData) => {
-  let total = 0;
-  let success = 0;
-  Object.values(repoData.workflows).forEach((wf) => {
-    wf.runs.forEach((r) => {
-      if (r.run.status === 'completed' && r.run.conclusion !== 'skipped' && r.run.conclusion !== 'cancelled') {
-        total++;
-        if (r.run.conclusion === 'success') success++;
-      }
-    });
-  });
-  if (total === 0) return 'border-outline-variant'; // no completed runs
-  const rate = (success / total) * 100;
-  if (rate >= 80) return 'border-secondary';
-  if (rate >= 50) return 'border-tertiary';
-  return 'border-error';
-};
-
-const STATUS_OPTIONS = [
-  { label: 'All Status', value: 'all' },
-  { label: 'In Progress', value: 'in_progress' },
-  { label: 'Queued', value: 'queued' },
-  { label: 'Waiting', value: 'waiting' },
-  { label: 'Pending', value: 'pending' },
-  { label: 'Success', value: 'success', isConclusion: true },
-  { label: 'Failure', value: 'failure', isConclusion: true },
-  { label: 'Cancelled', value: 'cancelled', isConclusion: true },
-  { label: 'Timed Out', value: 'timed_out', isConclusion: true },
-  { label: 'Skipped', value: 'skipped', isConclusion: true },
-];
-
-// ─── RepoCard ─────────────────────────────────────────────────────────────────
-
-const RepoCard = ({ repoKey, repoData, borderColor, navigate, longQueuedWorkflows }) => {
-  const [expanded, setExpanded] = useState(false);
-  const workflowEntries = Object.entries(repoData.workflows);
-  const visibleLimit = 5;
-  const hasExtra = workflowEntries.length > visibleLimit;
-  const visibleWorkflows = expanded ? workflowEntries : workflowEntries.slice(0, visibleLimit);
-  const hiddenCount = workflowEntries.length - visibleLimit;
-
   return (
-    <div
-      className={`repo-card bg-surface-container p-4 rounded-xl border-l-4 ${borderColor} hover:bg-surface-container-high transition-all group flex flex-col h-fit min-h-[160px]`}
-    >
-      {/* Repo header */}
-      <div className="flex items-center justify-between mb-2 flex-shrink-0">
-        <h4
-          className="font-bold text-on-surface truncate tracking-tight group-hover:text-primary transition-colors text-xs cursor-pointer"
-          onClick={() => navigate(`/repository/${encodeURIComponent(repoKey)}`)}
+    <span className="time">
+      {key !== 'skipped' && elapsed !== null && (
+        <>
+          <Icon name="time" size={15} />
+          {time}
+          <i />
+        </>
+      )}
+      <time title={new Date(run.created_at).toLocaleString()}>{relativeTime(run.created_at, now)}</time>
+    </span>
+  );
+}
+
+function RepoCard({ repo, showOrg, pinned, onPin, now, threshold }) {
+  const [expanded, setExpanded] = useState(false);
+  const { fullName, workflows } = repo;
+  const preview = 3;
+  return (
+    <article className="card repo-card" aria-label={fullName}>
+      <div className="repo-title">
+        <Icon name="repo" size={20} />
+        <h3 className="ellip">
+          <Link to={repoPath(fullName)} title={fullName}>
+            {showOrg ? fullName : fullName.split('/')[1]}
+          </Link>
+        </h3>
+        <div className="space" />
+        <button
+          type="button"
+          aria-label={`${pinned ? 'Unpin' : 'Pin'} ${fullName}`}
+          title={pinned ? 'Unpin repository' : 'Pin repository'}
+          aria-pressed={pinned}
+          onClick={() => onPin(fullName)}
         >
-          {repoData.repoShortName}
-        </h4>
+          <Icon name="pin" size={16} />
+        </button>
         <a
-          href={`https://github.com/${repoKey}`}
+          href={githubRepoUrl(fullName)}
           target="_blank"
-          rel="noopener noreferrer"
-          className="material-symbols-outlined text-outline group-hover:text-on-surface transition-colors"
-          style={{ fontSize: '14px' }}
+          rel="noreferrer"
+          title="Open repository on GitHub"
+          aria-label={`Open ${fullName} on GitHub`}
         >
-          open_in_new
+          <Icon name="open" size={16} />
         </a>
       </div>
-
-      {/* Workflow rows */}
-      <div className="flex-grow space-y-1">
-        {visibleWorkflows.map(([workflowKey, workflowData]) => {
-          const latestRun = workflowData.runs[0];
-          const longQueuedRuns = workflowData.runs.filter(
-            (w) => longQueuedWorkflows[w.run.id] && w.workflow.name === workflowKey
-          );
-          const isLongQueued = longQueuedRuns.length > 0;
-          const maxQueuedMinutes = isLongQueued
-            ? longQueuedRuns.reduce(
-                (max, w) => Math.max(max, longQueuedWorkflows[w.run.id].queuedMinutes),
-                0
-              )
-            : 0;
-
+      <div className="rows">
+        {(expanded ? workflows : workflows.slice(0, preview)).map(({ name, runs }) => {
+          const latest = runs[0];
+          if (!latest?.run) return null;
+          const { run } = latest;
           return (
-            <div key={workflowKey} className="space-y-1 py-1.5 border-b border-outline-variant/5 last:border-0">
-              <div className="flex items-center justify-between">
-                <span
-                  className="text-[9px] font-semibold text-outline truncate cursor-pointer hover:text-primary transition-colors"
-                  onClick={() =>
-                    navigate(
-                      `/workflow-history/${encodeURIComponent(repoKey)}/${encodeURIComponent(workflowKey)}`
-                    )
-                  }
-                >
-                  {workflowKey}
-                  {isLongQueued && (
-                    <span
-                      title={`Workflow has been queued for ${maxQueuedMinutes} minutes`}
-                      className="ml-1"
-                    >
-                      ⚠️
-                    </span>
-                  )}
-                </span>
-                <span className="text-[8px] text-outline/40 flex-shrink-0 ml-1">
-                  {latestRun ? timeAgo(latestRun.run.updated_at) : ''}
-                </span>
+            <div key={name} className="boardrow">
+              <div className="rowtop">
+                <Link className="wf-name ellip" to={historyPath(fullName, name)} title={name}>
+                  {name}
+                </Link>
+                <Link className="num" to={runPath(run.id)}>
+                  #{run.number ?? run.id}
+                </Link>
+                <div className="space" />
+                <Link to={runPath(run.id)} aria-label={`Inspect ${name} run ${run.number ?? run.id}`}>
+                  <StatusBadge value={run} />
+                </Link>
               </div>
-              <div className="flex gap-1">
-                {workflowData.runs.slice(0, 10).map((workflow) => (
-                  <div key={workflow.run.id} className="relative group/dot flex items-center justify-center">
-                    <div
-                      className={`w-1.5 h-1.5 rounded-full ${getDotClass(workflow.run)} cursor-pointer`}
-                      title={`Status: ${workflow.run.conclusion || workflow.run.status}\nDuration: ${formatDuration(workflow.run.created_at, workflow.run.updated_at)}\n${formatDate(workflow.run.updated_at)}`}
-                      onClick={() => window.open(workflow.run.url, '_blank', 'noopener,noreferrer')}
-                    />
-                  </div>
-                ))}
+              <div className="rowbottom">
+                <HistoryStrip items={runs} />
+                <div className="space" />
+                <Timing item={latest} now={now} threshold={threshold} />
               </div>
             </div>
           );
         })}
       </div>
-
-      {/* Expand/collapse for >5 workflows */}
-      {hasExtra && (
+      {workflows.length > preview && (
         <button
-          onClick={() => setExpanded(!expanded)}
-          className="mt-2 pt-1 border-t border-outline-variant/10 flex items-center justify-between text-[8px] font-bold text-primary/60 hover:text-primary uppercase tracking-tighter flex-shrink-0 w-full transition-colors"
+          type="button"
+          className="show-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((x) => !x)}
         >
-          <span>{expanded ? 'SHOW LESS' : `+ ${hiddenCount} WORKFLOWS`}</span>
-          <span
-            className={`material-symbols-outlined transition-transform ${expanded ? 'rotate-180' : ''}`}
-            style={{ fontSize: '10px' }}
-          >
-            expand_more
-          </span>
+          {expanded
+            ? 'Show fewer'
+            : `Show ${workflows.length - preview} more workflow${workflows.length - preview === 1 ? '' : 's'}`}
+          <Icon name={expanded ? 'up' : 'down'} size={14} />
         </button>
       )}
-    </div>
+    </article>
   );
-};
+}
 
-// ─── Dashboard ────────────────────────────────────────────────────────────────
-
-const Dashboard = () => {
-  const searchInputRef = useRef(null);
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [workflowRuns, setWorkflowRuns] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [searchQuery, setSearchQuery] = useState(() => {
-    const saved = localStorage.getItem('dashboardSearchQuery');
-    return saved || '';
+// Refetch the server's compact page after a burst rather than patching potentially
+// stale counts, sorting and membership independently in each WebSocket handler.
+function useBoardData({ page, pageSize, org, search, status, sort, pinned }) {
+  const [data, setData] = useState(null);
+  const [metrics, setMetrics] = useState(null);
+  const [error, setError] = useState('');
+  const [revision, refresh] = React.useReducer((v) => v + 1, 0);
+  const { setOrganizations } = useOrg();
+  const queued = useRef(null);
+  useRunEvents(() => {
+    if (!queued.current)
+      queued.current = setTimeout(() => {
+        queued.current = null;
+        refresh();
+      }, 1200);
   });
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
-  const [pagination, setPagination] = useState({
-    total: 0,
-    page: parseInt(searchParams.get('page') || '1', 10),
-    pageSize: parseInt(localStorage.getItem('dashboardPageSize') || '30', 10),
-    totalPages: 1,
-  });
-  const [buildMetrics, setBuildMetrics] = useState({});
-  const [jobMetrics, setJobMetrics] = useState({});
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [alertConfig, setAlertConfig] = useState(() => {
-    const savedConfig = localStorage.getItem('alertConfig');
-    return savedConfig ? JSON.parse(savedConfig) : defaultAlertConfig;
-  });
-  const [longQueuedWorkflows, setLongQueuedWorkflows] = useState({});
-  const [activeOrg, setActiveOrg] = useState(() => searchParams.get('org') || null);
-  const [lastUpdated, setLastUpdated] = useState(null);
-
-  const pageSizeOptions = [30, 50, 100];
-  const navigate = useNavigate();
-
   useEffect(() => {
-    localStorage.setItem('dashboardPageSize', pagination.pageSize.toString());
-  }, [pagination.pageSize]);
-
-  useEffect(() => {
-    const newSearchParams = new URLSearchParams(searchParams);
-    newSearchParams.set('page', pagination.page.toString());
-    setSearchParams(newSearchParams);
-  }, [pagination.page, setSearchParams]);
-
-  // Debounce search query
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearchQuery(searchQuery);
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  const fetchWorkflowRuns = async () => {
-    try {
-      setLoading(true);
-      const response = await apiService.getWorkflowRuns(
-        pagination.page,
-        pagination.pageSize,
-        debouncedSearchQuery,
-        statusFilter
-      );
-      setWorkflowRuns(response.data);
-      setPagination((prev) => ({ ...prev, ...response.pagination }));
-      setLastUpdated(new Date());
-      setError(null);
-    } catch (err) {
-      setError('Failed to fetch workflow runs. Please try again later.');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchWorkflowRuns();
-  }, [pagination.page, pagination.pageSize, debouncedSearchQuery, statusFilter]);
-
-  // Basic socket listeners (new/update/jobs)
-  useEffect(() => {
-    const cleanupListeners = setupSocketListeners({
-      onNewWorkflow: (newWorkflow) => {
-        setWorkflowRuns((prev) => {
-          if (pagination.page !== 1) return prev;
-          const exists = prev.some((workflow) => workflow.run.id === newWorkflow.run.id);
-          if (exists) {
-            return prev.map((workflow) =>
-              workflow.run.id === newWorkflow.run.id ? newWorkflow : workflow
-            );
-          }
-          if (prev.length < pagination.pageSize) {
-            return [newWorkflow, ...prev];
-          }
-          return prev;
-        });
-        setPagination((prev) => ({
-          ...prev,
-          total: prev.total + 1,
-          totalPages: Math.ceil((prev.total + 1) / prev.pageSize),
-        }));
-      },
-      onWorkflowUpdate: (updatedWorkflow) => {
-        setWorkflowRuns((prev) => {
-          if (!prev.some((workflow) => workflow.run.id === updatedWorkflow.run.id)) return prev;
-          return prev.map((workflow) =>
-            workflow.run.id === updatedWorkflow.run.id ? updatedWorkflow : workflow
-          );
-        });
-      },
-      onJobsUpdate: (workflowWithJobs) => {
-        setWorkflowRuns((prev) => {
-          if (!prev.some((workflow) => workflow.run.id === workflowWithJobs.run.id)) return prev;
-          return prev.map((workflow) =>
-            workflow.run.id === workflowWithJobs.run.id ? workflowWithJobs : workflow
-          );
-        });
-      },
-    });
-    return () => cleanupListeners();
-  }, [pagination.page, pagination.pageSize]);
-
-  // Focus search input when loading completes
-  useEffect(() => {
-    if (!loading && searchQuery && searchInputRef.current) {
-      searchInputRef.current.focus();
-      const length = searchInputRef.current.value.length;
-      searchInputRef.current.setSelectionRange(length, length);
-    }
-  }, [loading, searchQuery]);
-
-  // Group workflows by org → repo → workflow name
-  const groupedWorkflows = useMemo(() => {
-    const groups = {};
-    workflowRuns.forEach((workflow) => {
-      const [orgName, repoShortName] = workflow.repository.fullName.split('/');
-      const repoKey = workflow.repository.fullName;
-      const workflowKey = workflow.workflow.name;
-
-      if (!groups[orgName]) {
-        groups[orgName] = { repositories: {} };
-      }
-      if (!groups[orgName].repositories[repoKey]) {
-        groups[orgName].repositories[repoKey] = { workflows: {}, repoShortName };
-      }
-      if (!groups[orgName].repositories[repoKey].workflows[workflowKey]) {
-        groups[orgName].repositories[repoKey].workflows[workflowKey] = { runs: [], history: [] };
-      }
-
-      const workflowGroup = groups[orgName].repositories[repoKey].workflows[workflowKey];
-      workflowGroup.runs.push(workflow);
-
-      if (
-        workflow.run.status === 'completed' &&
-        !workflowGroup.history.some((h) => h.id === workflow.run.id)
-      ) {
-        workflowGroup.history.unshift({ id: workflow.run.id, conclusion: workflow.run.conclusion });
-        if (workflowGroup.history.length > 5) workflowGroup.history.pop();
-      }
-    });
-
-    Object.values(groups).forEach((org) => {
-      Object.values(org.repositories).forEach((repo) => {
-        Object.values(repo.workflows).forEach((workflow) => {
-          workflow.runs.sort((a, b) => new Date(b.run.created_at) - new Date(a.run.created_at));
-        });
-      });
-    });
-
-    return groups;
-  }, [workflowRuns]);
-
-  const paginatedGroupedWorkflows = useMemo(
-    () => ({
-      groups: groupedWorkflows,
-      totalPages: pagination.totalPages,
-      totalRepos: pagination.total,
-    }),
-    [groupedWorkflows, pagination]
-  );
-
-  const handleClearSearch = () => {
-    setSearchQuery('');
-    localStorage.removeItem('dashboardSearchQuery');
-    setPagination((prev) => ({ ...prev, page: 1 }));
-  };
-
-  const handleSearchChange = (e) => {
-    const value = e.target.value;
-    setSearchQuery(value);
-    localStorage.setItem('dashboardSearchQuery', value);
-  };
-
-  const handlePageChange = (newPage) => {
-    setPagination((prev) => ({ ...prev, page: newPage }));
-    window.scrollTo(0, 0);
-  };
-
-  const handlePageSizeChange = (e) => {
-    const newPageSize = parseInt(e.target.value, 10);
-    setPagination((prev) => ({
-      ...prev,
-      pageSize: newPageSize,
-      page: 1,
-      totalPages: Math.ceil(prev.total / newPageSize),
-    }));
-  };
-
-  const handleStatusFilterChange = (e) => {
-    setStatusFilter(e.target.value);
-    setPagination((prev) => ({ ...prev, page: 1 }));
-  };
-
-  const handleSyncStale = async () => {
-    try {
-      const result = await apiService.syncStaleWorkflowRuns();
-      if (result.synced === 0 && result.failed === 0) {
-        window.alert('No stale workflow runs found.');
-      } else {
-        window.alert(`Synced ${result.synced} stale run(s)${result.failed ? `, ${result.failed} failed` : ''}.`);
-        fetchWorkflowRuns();
-      }
-    } catch (error) {
-      window.alert('Failed to sync stale runs: ' + (error.response?.data?.message || error.message));
-    }
-  };
-
-  // Metrics fetching
-  const fetchMetrics = async () => {
-    try {
-      const [workflowMetrics, jobMetricsData] = await Promise.all([
-        apiService.getWorkflowMetrics(),
-        apiService.getJobMetrics(),
-      ]);
-      setBuildMetrics(workflowMetrics);
-      setJobMetrics(jobMetricsData);
-    } catch (err) {
-      console.error('Failed to fetch metrics:', err);
-    }
-  };
-
-  const metricsTimerRef = useRef(null);
-  const debouncedFetchMetrics = () => {
-    if (metricsTimerRef.current) clearTimeout(metricsTimerRef.current);
-    metricsTimerRef.current = setTimeout(fetchMetrics, 2000);
-  };
-
-  useEffect(() => {
-    fetchMetrics();
-    const interval = setInterval(fetchMetrics, 30000);
+    const polling = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 60000);
+    const visible = () => {
+      if (!document.hidden) refresh();
+    };
+    document.addEventListener('visibilitychange', visible);
     return () => {
-      clearInterval(interval);
-      if (metricsTimerRef.current) clearTimeout(metricsTimerRef.current);
+      clearInterval(polling);
+      clearTimeout(queued.current);
+      document.removeEventListener('visibilitychange', visible);
     };
   }, []);
-
-  // Enhanced socket listeners (metrics + long-queued alerts)
+  const criteria = JSON.stringify([page, pageSize, org, search, status, sort, pinned]);
   useEffect(() => {
-    const cleanupListeners = setupSocketListeners({
-      onNewWorkflow: (newWorkflow) => {
-        setWorkflowRuns((prev) => {
-          if (pagination.page !== 1) return prev;
-          const exists = prev.some((workflow) => workflow.run.id === newWorkflow.run.id);
-          if (exists) {
-            return prev.map((workflow) =>
-              workflow.run.id === newWorkflow.run.id ? newWorkflow : workflow
-            );
-          }
-          if (prev.length < pagination.pageSize) {
-            return [newWorkflow, ...prev];
-          }
-          return prev;
-        });
-        debouncedFetchMetrics();
-      },
-      onWorkflowUpdate: (updatedWorkflow) => {
-        setWorkflowRuns((prev) => {
-          if (!prev.some((workflow) => workflow.run.id === updatedWorkflow.run.id)) return prev;
-          return prev.map((workflow) => {
-            if (workflow.run.id === updatedWorkflow.run.id) {
-              if (workflow.run.status !== updatedWorkflow.run.status) {
-                debouncedFetchMetrics();
-              }
-              return updatedWorkflow;
-            }
-            return workflow;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(
+      () => {
+        loadBoard({ page, pageSize, org, search, status, sort, pinned }, signal)
+          .then((result) => {
+            if (signal.aborted) return;
+            setData({ ...result, criteria });
+            setOrganizations(result.organizations || []);
+            setError('');
+          })
+          .catch(() => {
+            if (!signal.aborted) setError('Could not load the repository board.');
           });
-        });
       },
-      onLongQueuedWorkflow: (data) => {
-        console.log('Dashboard received long-queued-workflow event:', data);
-        setLongQueuedWorkflows((prev) => ({
-          ...prev,
-          [data.id]: {
-            workflow: data.workflow,
-            repository: data.repository,
-            queuedMinutes: data.queuedMinutes,
-          },
-        }));
-      },
-      alertConfig: alertConfig,
-    });
-
-    // Direct listener as fallback
-    socket.on('long-queued-workflow', (data) => {
-      console.log('Direct socket listener received long-queued-workflow:', data);
-      setLongQueuedWorkflows((prev) => ({
-        ...prev,
-        [data.id]: {
-          workflow: data.workflow,
-          repository: data.repository,
-          queuedMinutes: data.queuedMinutes,
-        },
-      }));
-    });
-
-    return () => cleanupListeners();
-  }, [pagination.page, pagination.pageSize, alertConfig]);
-
+      search ? 250 : 0
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [page, pageSize, org, search, status, sort, pinned, revision, criteria, setOrganizations]);
   useEffect(() => {
-    localStorage.setItem('alertConfig', JSON.stringify(alertConfig));
-  }, [alertConfig]);
-
-  // ─── Derived state ────────────────────────────────────────────────────────────
-
-  const orgNames = Object.keys(paginatedGroupedWorkflows.groups);
-  const currentOrg =
-    activeOrg && orgNames.includes(activeOrg) ? activeOrg : orgNames[0] ?? null;
-  const currentOrgData = currentOrg ? paginatedGroupedWorkflows.groups[currentOrg] : null;
-
-  const generatePages = (current, total) => {
-    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-    const pages = [1];
-    if (current > 3) pages.push('...');
-    for (let i = Math.max(2, current - 1); i <= Math.min(total - 1, current + 1); i++) {
-      pages.push(i);
-    }
-    if (current < total - 2) pages.push('...');
-    if (total > 1) pages.push(total);
-    return pages;
+    let active = true;
+    apiService
+      .getJobMetrics()
+      .then((result) => {
+        if (active) setMetrics(result);
+      })
+      .catch(() => {
+        if (active) setMetrics(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [revision]);
+  return {
+    data: data?.criteria === criteria ? data : null,
+    metrics: jobTotals(metrics, org),
+    error,
+    refresh,
   };
+}
 
-  const lastUpdatedText = lastUpdated ? timeAgo(lastUpdated.toISOString()) : null;
-
-  // ─── Render ───────────────────────────────────────────────────────────────────
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-[50vh]">
-        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+export default function Dashboard() {
+  const { org } = useOrg();
+  const [params, setParams] = useSearchParams();
+  const search = (params.get('q') || '').slice(0, 100);
+  const page = Math.max(1, Math.min(1000000, parseInt(params.get('page'), 10) || 1));
+  const sort = params.get('sort') === 'name' ? 'name' : 'recent';
+  const status = validStatus(params.get('status')) ? params.get('status') : 'all';
+  const [pageSize, setSize] = useState(() => {
+    const n = Number(readPreference('dashboardPageSize', 12));
+    return pageSizes.includes(n) ? n : 12;
+  });
+  const [pins, setPins] = useState(() => {
+    const names = readPreference(pinKey, []);
+    return Array.isArray(names) ? names.filter((x) => typeof x === 'string') : [];
+  });
+  const [threshold, setThreshold] = useState(() =>
+    Math.max(1, Number(readPreference('alertConfig', {})?.queuedTimeAlertThreshold) || 5)
+  );
+  const [filters, toggleFilters] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [message, setMessage] = useState('');
+  const [now, setNow] = useState(Date.now);
+  const input = useRef(null);
+  const pinnedOnly = params.get('view') === 'pins';
+  const { data, metrics, error, refresh } = useBoardData({
+    page,
+    pageSize,
+    org,
+    search,
+    status,
+    sort,
+    pinned: pinnedOnly ? pins.join(',') : undefined,
+  });
+  const emptyPins = pinnedOnly && !pins.length;
+  const counts = emptyPins ? {} : data?.counts || {};
+  const results = emptyPins ? [] : data?.repositories || [];
+  const totalPages = data?.pagination?.totalPages;
+  const change = useCallback(
+    (values, replace = false) => {
+      const next = new URLSearchParams(params);
+      next.delete('page');
+      for (const [name, value] of Object.entries(values)) {
+        if (value) next.set(name, value);
+        else next.delete(name);
+      }
+      setParams(next, { replace });
+    },
+    [params, setParams]
+  );
+  useEffect(() => {
+    if (totalPages !== undefined && page > Math.max(1, totalPages))
+      change({ page: totalPages > 1 ? totalPages : null }, true);
+  }, [page, totalPages, change]);
+  useEffect(() => {
+    const clock = setInterval(() => {
+      if (!document.hidden) setNow(Date.now());
+    }, 10000);
+    function keydown(e) {
+      if (e.key === 'Escape') toggleFilters(false);
+      if (
+        e.key === '/' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.target.closest('input,select,textarea,[contenteditable]')
+      ) {
+        e.preventDefault();
+        input.current?.focus();
+      }
+    }
+    document.addEventListener('keydown', keydown);
+    return () => {
+      clearInterval(clock);
+      document.removeEventListener('keydown', keydown);
+    };
+  }, []);
+  function pin(name) {
+    if (!pins.includes(name) && pins.length >= maxPins) {
+      setMessage(`Unpin a repository before adding another (limit ${maxPins}).`);
+      return;
+    }
+    const next = pins.includes(name) ? pins.filter((x) => x !== name) : [...pins, name];
+    setPins(next);
+    savePreference(pinKey, next);
   }
-
-  if (error) {
-    return (
-      <div className="mt-8 text-center">
-        <p className="text-error text-sm">{error}</p>
-        <button
-          onClick={fetchWorkflowRuns}
-          className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-primary/10 border border-primary/20 text-primary text-sm rounded-lg hover:bg-primary/20 transition-colors"
-        >
-          <span className="material-symbols-outlined text-sm">refresh</span>
-          Retry
-        </button>
-      </div>
-    );
+  async function sync() {
+    if (!window.confirm('Refresh stale queued and running workflows across all organizations from GitHub?'))
+      return;
+    setSyncing(true);
+    setMessage('');
+    try {
+      const result = await apiService.syncStaleWorkflowRuns();
+      setMessage(`Stale runs: ${result.synced} synced, ${result.failed} failed.`);
+      refresh();
+    } catch {
+      setMessage('Could not sync stale runs. Check the GitHub App connection.');
+    } finally {
+      setSyncing(false);
+    }
   }
-
+  const selectStatus = (next) => change({ status: next === status || next === 'all' ? null : next });
+  const extra = Object.keys(counts).filter(
+    (key) => validStatus(key) && !primaryStatuses.includes(key) && counts[key] > 0
+  );
   return (
-    <div className="pb-6">
-      <ToastContainer
-        position="top-right"
-        autoClose={5000}
-        hideProgressBar={false}
-        newestOnTop={false}
-        closeOnClick
-        rtl={false}
-        pauseOnFocusLoss
-        draggable
-        pauseOnHover
-      />
-
-      {/* Toolbar: search + filters */}
-      <div className="flex items-center justify-between gap-4 px-6 py-3 border-b border-outline-variant/10">
-        <div className="relative">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-outline material-symbols-outlined leading-none" style={{ fontSize: '16px' }}>
-            search
-          </span>
-          <input
-            ref={searchInputRef}
-            type="text"
-            placeholder="Search repositories..."
-            value={searchQuery}
-            onChange={handleSearchChange}
-            className="bg-surface-container-highest rounded-lg pl-9 pr-8 py-1.5 w-56 text-xs text-on-surface border-none outline-none focus:ring-1 focus:ring-primary/40"
-          />
-          {searchQuery && (
-            <button
-              onClick={handleClearSearch}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface material-symbols-outlined leading-none"
-              style={{ fontSize: '14px' }}
+    <div className="A board-page">
+      <div className="titlebar">
+        <div className="heading">
+          <h1>Repository board</h1>
+          <button
+            type="button"
+            className="scope"
+            aria-pressed={pinnedOnly}
+            onClick={() => change({ view: pinnedOnly ? null : 'pins' })}
+            title={pinnedOnly ? 'Show all repositories' : 'Show pinned repositories'}
+          >
+            <Icon name="pin" size={16} />
+            {pinnedOnly ? 'Pinned only' : 'Pinned'} ({pins.length})
+          </button>
+        </div>
+        <div className="tools">
+          <label className="search">
+            <Icon name="search" size={18} />
+            <input
+              ref={input}
+              type="search"
+              maxLength={100}
+              aria-label="Search repositories or workflows"
+              placeholder="Find a repo or workflow"
+              value={search}
+              onChange={(e) => change({ q: e.target.value }, true)}
+            />
+            <kbd>/</kbd>
+          </label>
+          <button
+            type="button"
+            className="ctrl"
+            aria-expanded={filters}
+            aria-controls="board-filters"
+            onClick={() => toggleFilters((v) => !v)}
+          >
+            <Icon name="sliders" />
+            Filters
+          </button>
+          <button className="ctrl square" title="Refresh board" aria-label="Refresh board" onClick={refresh}>
+            <Icon name="refresh" />
+          </button>
+        </div>
+      </div>
+      {filters && (
+        <div className="board-filters" id="board-filters">
+          <label>
+            Status
+            <select
+              aria-label="Board status"
+              className="ctrl"
+              value={status}
+              onChange={(e) => change({ status: e.target.value === 'all' ? null : e.target.value })}
             >
-              close
+              <option value="all">All statuses</option>
+              {Object.keys(statuses)
+                .filter(validStatus)
+                .map((k) => (
+                  <option key={k} value={k}>
+                    {statuses[k][0]}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Repository order
+            <select
+              className="ctrl"
+              aria-label="Repository order"
+              value={sort}
+              onChange={(e) => change({ sort: e.target.value === 'name' ? 'name' : null })}
+            >
+              <option value="recent">Newest run first</option>
+              <option value="name">Name A–Z</option>
+            </select>
+          </label>
+          <label>
+            Repositories per page
+            <select
+              aria-label="Repositories per page"
+              className="ctrl"
+              value={pageSize}
+              onChange={(e) => {
+                const size = Number(e.target.value);
+                setSize(size);
+                savePreference('dashboardPageSize', size);
+                change({});
+              }}
+            >
+              {pageSizes.map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Queue warning
+            <select
+              aria-label="Queue warning"
+              className="ctrl"
+              value={threshold}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                setThreshold(n);
+                savePreference('alertConfig', { queuedTimeAlertThreshold: n });
+              }}
+            >
+              {[...new Set([1, 5, 10, 15, 30, 60, threshold])].map((n) => (
+                <option key={n} value={n}>
+                  {n} min
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="space" />
+          {apiService.syncStaleWorkflowRuns && (
+            <button className="ctrl" onClick={sync} disabled={syncing}>
+              <Icon name="refresh" />
+              {syncing ? 'Syncing…' : 'Sync stale runs'}
             </button>
           )}
-        </div>
-
-        <div className="flex items-center gap-3">
-          <select
-            value={pagination.pageSize}
-            onChange={handlePageSizeChange}
-            className="bg-surface-container-highest rounded-lg px-3 py-1.5 text-xs text-on-surface-variant border-none outline-none focus:ring-1 focus:ring-primary/40"
-          >
-            {pageSizeOptions.map((size) => (
-              <option key={size} value={size}>
-                {size} per page
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={handleStatusFilterChange}
-            className="bg-surface-container-highest rounded-lg px-3 py-1.5 text-xs text-on-surface-variant border-none outline-none focus:ring-1 focus:ring-primary/40"
-          >
-            {STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-
-          <button
-            onClick={fetchWorkflowRuns}
-            title="Refresh"
-            className="p-1.5 text-on-surface-variant hover:text-primary material-symbols-outlined transition-colors leading-none"
-            style={{ fontSize: '18px' }}
-          >
-            refresh
+          <button className="link" onClick={() => change({ status: null, q: null, view: null })}>
+            Clear filters
           </button>
-
-          <button
-            onClick={handleSyncStale}
-            title="Sync stale runs (refresh stuck in-progress workflows)"
-            className="p-1.5 text-on-surface-variant hover:text-amber-400 material-symbols-outlined transition-colors leading-none"
-            style={{ fontSize: '18px' }}
-          >
-            sync_problem
-          </button>
-        </div>
-      </div>
-
-      {/* Org Tabs */}
-      {orgNames.length > 0 && (
-        <div className="px-6 mt-4 border-b border-outline-variant/10">
-          <div className="flex gap-8">
-            {orgNames.map((org) => (
-              <button
-                key={org}
-                onClick={() => setActiveOrg(org)}
-                className={`pb-3 border-b-2 text-xs tracking-tight transition-colors ${
-                  org === currentOrg
-                    ? 'border-primary text-primary font-bold'
-                    : 'border-transparent text-on-surface-variant font-medium hover:text-on-surface'
-                }`}
-              >
-                {org}
-              </button>
-            ))}
-          </div>
         </div>
       )}
-
-      {orgNames.length === 0 ? (
-        <div className="text-center py-16 mx-6 mt-6 bg-primary/5 border border-primary/10 rounded-xl">
-          <p className="text-outline text-sm">
-            {searchQuery
-              ? 'No repositories match your search criteria.'
-              : 'No workflow runs found. Waiting for GitHub webhook events...'}
-          </p>
+      <div className="summary" role="group" aria-label="Latest workflow status">
+        <button className="all" aria-pressed={status === 'all'} onClick={() => selectStatus('all')}>
+          <b>All workflows</b>
+          <span>{data ? counts.all || 0 : '…'}</span>
+        </button>
+        {primaryStatuses.map((key) => (
+          <button
+            key={key}
+            className="filter"
+            aria-pressed={status === key}
+            onClick={() => selectStatus(key)}
+          >
+            <StatusIcon value={key} size={18} />
+            <span>{statuses[key][0]}</span>
+            <strong>{data ? counts[key] || 0 : '…'}</strong>
+          </button>
+        ))}
+        {(extra.length > 0 || (!primaryStatuses.includes(status) && status !== 'all')) && (
+          <button
+            className="filter"
+            aria-pressed={!primaryStatuses.includes(status) && status !== 'all'}
+            onClick={() => toggleFilters(true)}
+          >
+            {!primaryStatuses.includes(status) && status !== 'all' ? statuses[status][0] : 'Other'}{' '}
+            <strong>
+              {!primaryStatuses.includes(status) && status !== 'all'
+                ? counts[status] || 0
+                : extra.reduce((s, k) => s + counts[k], 0)}
+            </strong>
+            <Icon name="chevron" size={14} />
+          </button>
+        )}
+        <div className="space" />
+        <div className="order">
+          <Icon name="history" size={16} />
+          Last 10 runs
+          <i />
+          Oldest
+          <Icon name="arrow" />
+          Newest
         </div>
+      </div>
+      {message && (
+        <div className="notice" role="status">
+          {message}
+          <button onClick={() => setMessage('')} aria-label="Dismiss">
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
+      {error && data && (
+        <div className="error-note" role="alert">
+          {error} Showing the last successful refresh.
+        </div>
+      )}
+      {!results.length ? (
+        <>
+          <PageState
+            loading={!data && !error}
+            error={error}
+            retry={refresh}
+            empty={
+              emptyPins
+                ? 'Pin repositories from the board to build a personal view.'
+                : 'No workflows match this view.'
+            }
+          />
+          {(pinnedOnly || search || status !== 'all') && (
+            <button className="link reset-view" onClick={() => change({ q: null, status: null, view: null })}>
+              Show all workflows
+            </button>
+          )}
+        </>
       ) : (
         <>
-          {/* Org Header + Metric Chips */}
-          {currentOrg && (
-            <div className="px-6 py-5 flex items-center justify-between sticky top-0 bg-surface z-40">
-              <div className="flex items-center gap-4 flex-wrap">
-                <h2 className="text-2xl font-extrabold tracking-tighter text-on-surface">
-                  {currentOrg}
-                </h2>
-                <div className="h-6 w-px bg-outline-variant/20 mx-1" />
-                <div className="flex items-center gap-3 flex-wrap">
-                  {/* Workflows Running */}
-                  <div className="flex items-center gap-2 bg-primary/10 border border-primary/20 rounded-full pl-2 pr-3 py-1">
-                    <span
-                      className="material-symbols-outlined text-primary leading-none"
-                      style={{ fontSize: '14px', fontVariationSettings: "'FILL' 1" }}
-                    >
-                      play_arrow
-                    </span>
-                    <span className="text-xs font-bold text-primary">
-                      {buildMetrics[currentOrg]?.inProgress || 0}
-                    </span>
-                    <span className="text-[10px] uppercase font-bold text-primary/70 tracking-tighter">
-                      Workflows Running
-                    </span>
-                  </div>
-                  {/* Workflows Queued */}
-                  <div className="flex items-center gap-2 bg-tertiary/10 border border-tertiary/20 rounded-full pl-2 pr-3 py-1">
-                    <span
-                      className="material-symbols-outlined text-tertiary leading-none"
-                      style={{ fontSize: '14px' }}
-                    >
-                      pending
-                    </span>
-                    <span className="text-xs font-bold text-tertiary">
-                      {buildMetrics[currentOrg]?.queued || 0}
-                    </span>
-                    <span className="text-[10px] uppercase font-bold text-tertiary/70 tracking-tighter">
-                      Workflows Queued
-                    </span>
-                  </div>
-                  {/* Jobs Running */}
-                  <div className="flex items-center gap-2 bg-secondary/10 border border-secondary/20 rounded-full pl-2 pr-3 py-1">
-                    <span
-                      className="material-symbols-outlined text-secondary leading-none"
-                      style={{ fontSize: '14px', fontVariationSettings: "'FILL' 1" }}
-                    >
-                      play_arrow
-                    </span>
-                    <span className="text-xs font-bold text-secondary">
-                      {jobMetrics[currentOrg]?.inProgress || 0}
-                    </span>
-                    <span className="text-[10px] uppercase font-bold text-secondary/70 tracking-tighter">
-                      Jobs Running
-                    </span>
-                  </div>
-                  {/* Jobs Queued */}
-                  <div className="flex items-center gap-2 bg-[#9c27b0]/10 border border-[#9c27b0]/20 rounded-full pl-2 pr-3 py-1">
-                    <span
-                      className="material-symbols-outlined text-[#d1c4e9] leading-none"
-                      style={{ fontSize: '14px' }}
-                    >
-                      pending
-                    </span>
-                    <span className="text-xs font-bold text-[#d1c4e9]">
-                      {jobMetrics[currentOrg]?.queued || 0}
-                    </span>
-                    <span className="text-[10px] uppercase font-bold text-[#d1c4e9]/70 tracking-tighter">
-                      Jobs Queued
-                    </span>
-                  </div>
-                </div>
-              </div>
-              {lastUpdatedText && (
-                <span className="text-[11px] text-on-surface-variant font-medium">
-                  Last updated: {lastUpdatedText}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Repo Grid */}
-          {currentOrgData && (
-            <div className="px-6 pb-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
-              {Object.entries(currentOrgData.repositories).map(([repoKey, repoData], idx) => (
-                <RepoCard
-                  key={repoKey}
-                  repoKey={repoKey}
-                  repoData={repoData}
-                  borderColor={getRepoBorderColor(repoData)}
-                  navigate={navigate}
-                  longQueuedWorkflows={longQueuedWorkflows}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* Pagination */}
-          {paginatedGroupedWorkflows.totalPages > 1 && (
-            <div className="px-6 py-4 border-t border-outline-variant/5 flex items-center justify-between">
-              <span className="text-[11px] font-medium text-on-surface-variant">
-                Showing{' '}
-                {Math.min(
-                  (pagination.page - 1) * pagination.pageSize + 1,
-                  paginatedGroupedWorkflows.totalRepos
-                )}
-                –
-                {Math.min(
-                  pagination.page * pagination.pageSize,
-                  paginatedGroupedWorkflows.totalRepos
-                )}{' '}
-                of{' '}
-                <span className="text-on-surface">{paginatedGroupedWorkflows.totalRepos}</span>{' '}
-                repositories
+          <section className="board">
+            {results.map((repo) => (
+              <RepoCard
+                key={repo.fullName}
+                repo={repo}
+                showOrg={!org}
+                pinned={pins.includes(repo.fullName)}
+                onPin={pin}
+                now={now}
+                threshold={threshold}
+              />
+            ))}
+          </section>
+          <Pager
+            page={page}
+            total={data.pagination.total}
+            pageSize={pageSize}
+            onChange={(next) => {
+              change({ page: next });
+              window.scrollTo(0, 0);
+            }}
+            unit="repositories"
+          />
+          <footer>
+            <span>
+              <Icon name="flow" size={16} />
+              Latest run per workflow · {data.pagination.total} {pinnedOnly ? 'pinned ' : ''}
+              {data.pagination.total === 1 ? 'repository' : 'repositories'}
+            </span>
+            <div className="space" />
+            {metrics && (
+              <span title="Jobs for the selected organization, independent of board filters">
+                <Icon name="terminal" size={16} />
+                {org || 'All organizations'} · {metrics.running} running jobs
+                <i />
+                {metrics.queued} queued jobs
               </span>
-              <div className="flex items-center gap-1">
-                {generatePages(pagination.page, paginatedGroupedWorkflows.totalPages).map(
-                  (p, i) =>
-                    p === '...' ? (
-                      <span
-                        key={`ellipsis-${i}`}
-                        className="px-1 text-on-surface-variant/40 text-xs"
-                      >
-                        ...
-                      </span>
-                    ) : (
-                      <button
-                        key={p}
-                        onClick={() => handlePageChange(p)}
-                        className={`w-7 h-7 flex items-center justify-center rounded text-xs font-medium transition-colors ${
-                          p === pagination.page
-                            ? 'bg-primary text-on-primary-fixed font-bold'
-                            : 'hover:bg-surface-container text-on-surface-variant'
-                        }`}
-                      >
-                        {p}
-                      </button>
-                    )
-                )}
-              </div>
-            </div>
-          )}
+            )}
+          </footer>
         </>
       )}
     </div>
   );
-};
-
-export default Dashboard;
+}

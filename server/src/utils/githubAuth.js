@@ -1,6 +1,7 @@
 import { createAppAuth } from '@octokit/auth-app';
 import { Octokit } from '@octokit/rest';
 import fs from 'fs';
+import { trackInstallation } from '../services/githubQuota.js';
 
 export const getGitHubClient = async (installationId = null) => {
     const privateKeyPath = process.env.GITHUB_APP_PRIVATE_KEY_PATH;
@@ -11,9 +12,7 @@ export const getGitHubClient = async (installationId = null) => {
     }
 
     try {
-        console.log('Reading private key from:', privateKeyPath);
         const privateKey = fs.readFileSync(privateKeyPath, 'utf8');
-        console.log('Private key length:', privateKey.length);
 
         // Base authentication configuration
         const auth = {
@@ -46,11 +45,11 @@ export const getGitHubClient = async (installationId = null) => {
         // If no installation ID provided, return the app client and list of installations
         if (!installationId) {
             console.log('Listing installations...');
-            const { data: installations } = await octokit.rest.apps.listInstallations();
+            const installations = await octokit.paginate(octokit.rest.apps.listInstallations, { per_page: 100 });
             console.log(`Found ${installations.length} installations`);
             return {
                 app: octokit,
-                installations: installations.map(install => ({
+                installations: installations.filter(install => install.account?.login && install.target_type !== 'Enterprise').map(install => ({
                     id: install.id,
                     account: {
                         login: install.account.login,
@@ -60,6 +59,7 @@ export const getGitHubClient = async (installationId = null) => {
             };
         }
 
+        trackInstallation(octokit, installationId);
         return { app: octokit };
     } catch (error) {
         console.error('Error in getGitHubClient:', error);

@@ -93,4 +93,12 @@ const WorkflowRunSchema = new mongoose.Schema({
   }
 });
 
+// The board can select the latest IDs and statuses without reading jobs/steps.
+// These are read indexes, not uniqueness constraints on legacy or re-run data.
+WorkflowRunSchema.index({
+  'repository.fullName': 1, 'workflow.name': 1, 'run.created_at': -1, 'run.id': -1,
+  _id: -1, 'run.status': 1, 'run.conclusion': 1
+});
+WorkflowRunSchema.index({ 'run.created_at': -1 });
+
 export default mongoose.model('WorkflowRun', WorkflowRunSchema);

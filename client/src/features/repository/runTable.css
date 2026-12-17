@@ -1,0 +1,72 @@
+:is(.app.repository, .app.history) .titlebar {
+  position: relative;
+  column-gap: 16px;
+}
+:is(.app.repository, .app.history) .heading {
+  max-width: 100%;
+}
+:is(.app.repository, .app.history) .summary-tag {
+  flex: none;
+}
+:is(.app.repository, .app.history) button.tag:hover {
+  color: var(--accent);
+}
+:is(.app.repository, .app.history) .run-summary {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(100%, 350px);
+  padding: 0 var(--pad) 18px;
+  border-color: var(--outline);
+  box-shadow: 0 8px 22px var(--bg);
+}
+:is(.app.repository, .app.history) .run-summary .ph {
+  padding-inline: 0;
+  min-height: 48px;
+}
+:is(.app.repository, .app.history) .run-summary p.quiet {
+  margin-top: 11px;
+  font-size: 13px;
+}
+:is(.app.repository, .app.history) .tds {
+  cursor: pointer;
+}
+:is(.app.repository, .app.history) .icon-select {
+  position: relative;
+  min-width: 0;
+  max-width: min(230px, 100%);
+}
+:is(.app.repository, .app.history) .icon-select > .icon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+:is(.app.repository, .app.history) .ph .icon-select .ctrl {
+  padding-left: 32px;
+  max-width: min(230px, 100%);
+}
+:is(.app.repository, .app.history) select.ctrl {
+  display: block;
+  field-sizing: content;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+:is(.app.repository, .app.history) .run-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0 var(--pad) 16px;
+}
+:is(.app.repository, .app.history) .run-filters input {
+  justify-content: start;
+  width: 280px;
+  max-width: 100%;
+  background: var(--bg);
+}
+:is(.app.repository, .app.history) .run-filters input::placeholder {
+  color: var(--muted);
+}

@@ -1,0 +1,166 @@
+.detail-run .failure-banner {
+  height: auto;
+  min-height: 62px;
+  padding-block: 12px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.detail-run .failure-banner > b,
+.detail-run .failure-banner > span {
+  min-width: 0;
+}
+.detail-run .detail-empty {
+  padding: 10px var(--pad) 24px;
+}
+.detail-run .timeline .ph {
+  flex-wrap: wrap;
+  min-height: 64px;
+  height: auto;
+  padding-block: 12px;
+}
+.detail-run .job-chart {
+  min-width: 730px;
+}
+.detail-run .job-row,
+.detail-run .scale {
+  grid-template-columns: minmax(140px, 18%) minmax(0, 1fr) max(104px, 9%);
+}
+.detail-run .job-row {
+  position: relative;
+}
+.detail-run .job-row > div:first-child {
+  min-width: 0;
+}
+.detail-run .job-row:hover {
+  background: var(--panel);
+}
+.detail-run .job-row > span,
+.detail-run .scale > div:last-child {
+  white-space: nowrap;
+  padding-left: clamp(14px, 2vw, 30px);
+}
+.detail-run .detail-job-toggle {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  text-align: left;
+  gap: 9px;
+  padding-right: 8px;
+}
+.detail-run .detail-job-toggle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.detail-run .detail-job-toggle > svg:last-child {
+  color: var(--muted);
+}
+.detail-run .track {
+  background: none;
+}
+.detail-run .detail-gridline {
+  position: absolute;
+  height: 100%;
+  width: 1px;
+  background: var(--line);
+}
+.detail-run .detail-panels {
+  display: grid;
+  align-content: start;
+  gap: var(--between);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.detail-run .detail-runner {
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+.detail-run .steps .ph h2 {
+  min-width: 0;
+}
+.detail-run .steps .ph > .link {
+  flex: none;
+}
+.detail-run .step {
+  height: auto;
+  min-height: 42px;
+  padding-block: 8px;
+}
+.detail-run .step > b {
+  overflow-wrap: anywhere;
+}
+.detail-run .step > .mono {
+  width: auto;
+  min-width: 20px;
+  flex: none;
+}
+.detail-run .step > span:last-child {
+  white-space: nowrap;
+}
+.detail-run .stepfailed:focus {
+  outline: none;
+  box-shadow: inset 3px 0 var(--error);
+}
+.detail-run .details {
+  align-self: start;
+}
+.detail-run .details .kv > div {
+  gap: 8px;
+  min-height: 43px;
+  height: auto;
+  padding-block: 6px;
+}
+.detail-run .details .kv > div > span {
+  flex: none;
+}
+.detail-run .details .kv b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detail-run .details-bottom {
+  gap: 12px;
+}
+.detail-run #run-extra {
+  padding: 0 var(--pad) var(--pad);
+  overflow-wrap: anywhere;
+}
+.detail-run #run-extra button {
+  margin-top: 12px;
+}
+@media (max-width: 900px) {
+  .detail-run .splitrow.execution {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 650px) {
+  .detail-run .failure-banner .space {
+    display: none;
+  }
+  .detail-run .failure-banner > span {
+    flex-basis: 100%;
+  }
+  .detail-run .titlebar,
+  .detail-run .tools {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .detail-run .tools .ctrl {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .detail-run .steps .ph {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 12px;
+  }
+  .detail-run .steps .ph h2 {
+    max-width: calc(100% - 96px);
+  }
+  .detail-run .step {
+    gap: 7px;
+  }
+  .detail-run .timeline .ph .totals {
+    flex-basis: 100%;
+  }
+}

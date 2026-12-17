@@ -1,3 +1,7 @@
+# Archived design proposal: RunWatch V3
+
+> This proposal describes the earlier sidebar and five-column layout. For the current navigation, repository board, and runner groups, see the [dashboard guide](dashboard.md).
+
 ## Overview
 
 This epic covers the complete UI redesign of RunWatch V3, replacing the current Material UI (MUI) based interface with a new custom design system built in Tailwind CSS. The redesign was prototyped in [Google Stitch](https://stitch.withgoogle.com/u/2/projects/10482653866747580445) and follows an "Editorial CI/CD Monitoring" aesthetic — a dark-mode, high-density command center with deep tonal layering, glassmorphism, and GitHub-inspired color semantics.
