@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import apiService from '../../api/apiService';
-import { Icon, PageState, StatusBadge, StatusIcon } from '../../common/components/Watch';
+import { Icon, PageState, StatusIcon } from '../../common/components/Watch';
 import { useOrg } from '../../common/context/OrgContext';
-import { githubRepoUrl, githubRunUrl, repoPath, runPath } from '../../common/utils/runs';
-import { countRunners, filterRunners, runnerGroup } from './runnerFilters';
+import { countRunners, filterRunners, groupOptions, prepareFleet } from './runnerFilters';
+import { fleetPath, MissingSelection, RunnerSearch } from './RunnerNavigation';
+import RunnerGroups from './RunnerGroups';
+import RunnerTable from './RunnerTable';
 import './runners.css';
 
 const statuses = [
@@ -12,7 +14,6 @@ const statuses = [
   { key: 'busy', name: 'Busy', description: 'Currently running jobs', color: 'R' },
   { key: 'offline', name: 'Offline', description: 'Not accepting jobs', color: 'F' },
 ];
-const columns = ['Status', 'Runner', 'Organization', 'Group', 'Labels', 'Current job', ''];
 const pollInterval = 30000;
 
 function useRunnerFleet() {
@@ -53,7 +54,7 @@ function useRunnerFleet() {
         }
       }
       const data = await apiService.getRunners({});
-      setSnapshot({ runners: data.runners ?? [], cache: data.cache, receivedAt: Date.now() });
+      setSnapshot({ ...prepareFleet(data), receivedAt: Date.now() });
       setError(warning);
     } catch {
       setError('Could not refresh runners. Please try again.');
@@ -129,167 +130,20 @@ function FleetSummary({ counts, status, onStatus }) {
   );
 }
 
-function CurrentJob({ runner }) {
-  if (runner.status === 'idle') return <span className="quiet">Available</span>;
-  if (runner.status === 'offline') return <span className="F">Not connected</span>;
-  const job = runner.activeJob;
-  if (!job) return <span className="quiet">Running a job</span>;
-  const name = job.jobName || job.workflowName || 'Workflow';
-  const title = [job.repository, job.workflowName, job.jobName].filter(Boolean).join(' / ') || name;
-  const url =
-    job.workflowRunUrl ||
-    (job.repository &&
-      job.workflowRunId &&
-      githubRunUrl({
-        run: { id: job.workflowRunId },
-        repository: { fullName: job.repository },
-      }));
-  return (
-    <div className="job-link" title={title}>
-      {job.workflowRunId ? (
-        <Link className="ellip" to={runPath(job.workflowRunId)}>
-          {name}
-        </Link>
-      ) : (
-        <span className="ellip">{name}</span>
-      )}
-      {/^https?:\/\//i.test(url) && (
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="View on GitHub"
-          aria-label={`View ${title} on GitHub`}
-        >
-          <Icon name="open" size={14} />
-        </a>
-      )}
-    </div>
-  );
-}
-
-function RunnerRow({ runner, onLabel, onStatus, label, status }) {
-  const [expanded, setExpanded] = useState(false);
-  const labels = runner.labels ?? [];
-  const group = runnerGroup(runner);
-  const repo = runner.scope === 'repo' && runner.repo ? `${runner.owner}/${runner.repo}` : '';
-  const toggle = () => setExpanded((value) => !value);
-  const badge = statuses.find((item) => item.key === runner.status)?.name;
-  const labelButton = (text) => (
-    <button
-      key={text}
-      className="pill"
-      title={`Filter by label: ${text}`}
-      onClick={() => onLabel(text)}
-      aria-pressed={label === text}
-    >
-      <span className="ellip">{text}</span>
-    </button>
-  );
-  return (
-    <>
-      <tr className="tr tds">
-        <td className="tc">
-          <button
-            title={`Filter by ${badge}`}
-            aria-pressed={runner.status === status}
-            onClick={() => onStatus(runner.status)}
-          >
-            <StatusBadge value={runner.status} label={badge} />
-          </button>
-        </td>
-        <td className="tc">
-          <button className="machine" onClick={toggle} aria-expanded={expanded} title={runner.name}>
-            <Icon name={/mac|darwin/i.test(runner.os) ? 'laptop' : 'server'} size={18} />
-            <b className="ellip">{runner.name}</b>
-          </button>
-        </td>
-        <td className="tc">
-          <div className="runner-owner">
-            <span className="ellip" title={runner.owner}>
-              {runner.owner}
-            </span>
-            {repo && (
-              <div className="job-link">
-                <Link to={repoPath(repo)} className="ellip" title={repo}>
-                  {runner.repo}
-                </Link>
-                <a
-                  href={githubRepoUrl(repo)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="View on GitHub"
-                  aria-label={`View ${repo} on GitHub`}
-                >
-                  <Icon name="open" size={13} />
-                </a>
-              </div>
-            )}
-          </div>
-        </td>
-        <td className="tc">
-          <span className="ellip" title={group}>
-            {group}
-          </span>
-        </td>
-        <td className="tc">
-          <div className="tags">
-            {labels.slice(0, 3).map(labelButton)}
-            {labels.length > 3 && (
-              <button
-                className="pill runner-more"
-                onClick={toggle}
-                aria-expanded={expanded}
-                title={labels.slice(3).join(', ')}
-              >
-                +{labels.length - 3}
-              </button>
-            )}
-            {!labels.length && <span className="quiet">—</span>}
-          </div>
-        </td>
-        <td className="tc">
-          <CurrentJob runner={runner} />
-        </td>
-        <td className="tc">
-          <button
-            className="runner-disclosure"
-            onClick={toggle}
-            aria-expanded={expanded}
-            aria-label={`Details for ${runner.name}`}
-          >
-            <Icon name={expanded ? 'chevron' : 'right'} />
-          </button>
-        </td>
-      </tr>
-      {expanded && (
-        <tr className="runner-details">
-          <td colSpan={columns.length}>
-            <b>{runner.name}</b> · {runner.os || 'Unknown OS'} · {repo || runner.owner} · {group}
-            {runner.activeJob && (
-              <p>
-                {[runner.activeJob.repository, runner.activeJob.workflowName, runner.activeJob.jobName]
-                  .filter(Boolean)
-                  .join(' / ')}
-              </p>
-            )}
-            {!!labels.length && <div className="tags">{labels.map(labelButton)}</div>}
-          </td>
-        </tr>
-      )}
-    </>
-  );
-}
-
-function Inventory({ runners, cache }) {
+function Inventory({ snapshot, org, selected }) {
+  const { groups, cache, coverage, hasHosted } = snapshot;
+  const runners = useMemo(() => filterRunners(snapshot.runners, { org }), [snapshot, org]);
+  const hosted = useMemo(() => filterRunners(snapshot.hostedRunners, { org }), [snapshot, org]);
+  const missing = selected != null && ![...runners, ...hosted].some((row) => row.key === selected);
+  const selfUnavailable = !runners.length && (coverage?.selfHostedPartial ?? coverage?.partial);
+  const hostedUnavailable = !hosted.length && (coverage?.hostedPartial ?? coverage?.partial);
   const [status, setStatus] = useState('all');
   const [query, setQuery] = useState('');
   const [label, setLabel] = useState('');
   const [group, setGroup] = useState('');
   const [showFilters, setShowFilters] = useState(false);
-  const search = useRef(null);
   const counts = useMemo(() => countRunners(runners), [runners]);
-  const groups = useMemo(() => [...new Set(runners.map(runnerGroup))].sort(), [runners]);
+  const options = useMemo(() => groupOptions(runners, groups), [runners, groups]);
   const visible = filterRunners(runners, { query, status, label, group });
   const onLabel = (text) => {
     setLabel(label === text ? '' : text);
@@ -304,42 +158,25 @@ function Inventory({ runners, cache }) {
   };
   const minutes = Math.round((cache?.ttlMs ?? 120000) / 60000);
 
-  useEffect(() => {
-    const shortcut = (event) => {
-      if (event.key === 'Escape') setShowFilters(false);
-      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented)
-        return;
-      if (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
-      event.preventDefault();
-      search.current?.focus();
-    };
-    document.addEventListener('keydown', shortcut);
-    return () => document.removeEventListener('keydown', shortcut);
-  }, []);
-
   return (
     <>
-      <FleetSummary counts={counts} status={status} onStatus={onStatus} />
+      {missing && <MissingSelection org={org} />}
+      {!selfUnavailable && <FleetSummary counts={counts} status={status} onStatus={onStatus} />}
       <article className="pane fleet-table">
         <div className="ph">
-          <h2>Runner inventory</h2>
-          <span className="tag K" aria-live="polite">
-            {visible.length}
-          </span>
+          <h2>Self-hosted runners</h2>
+          {!selfUnavailable && (
+            <span className="tag K" aria-live="polite">
+              {visible.length}
+            </span>
+          )}
           <div className="space" />
-          <label className="search">
-            <Icon name="search" />
-            <input
-              ref={search}
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Find a runner or label"
-              placeholder="Find a runner or label"
-              aria-keyshortcuts="/"
-            />
-            {!query && <kbd>/</kbd>}
-          </label>
+          <RunnerSearch
+            query={query}
+            setQuery={setQuery}
+            label="Find a runner or label"
+            onEscape={() => setShowFilters(false)}
+          />
           <select
             className="ctrl"
             aria-label="Runner status"
@@ -380,10 +217,14 @@ function Inventory({ runners, cache }) {
               onChange={(e) => setGroup(e.target.value)}
             >
               <option value="">All groups</option>
-              {groups.map((name) => (
-                <option key={name}>{name}</option>
+              {options.map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
               ))}
-              {group && !groups.includes(group) && <option>{group}</option>}
+              {group && !options.some(([key]) => key === group) && (
+                <option value={group}>Group unavailable</option>
+              )}
             </select>
             <button className="link" onClick={clear}>
               Clear filters
@@ -391,44 +232,48 @@ function Inventory({ runners, cache }) {
           </div>
         )}
         {visible.length ? (
-          <div className="table-scroll">
-            <table className="tbl runner-list" aria-label="Runner inventory">
-              <thead>
-                <tr className="tr ths">
-                  {columns.map((name) => (
-                    <th key={name} className="tc" scope="col">
-                      {name}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((runner) => (
-                  <RunnerRow
-                    key={`${runner.owner}:${runner.scope}:${runner.repo}:${runner.id}`}
-                    runner={runner}
-                    label={label}
-                    onLabel={onLabel}
-                    status={status}
-                    onStatus={onStatus}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <PageState
-            empty={
-              runners.length ? 'No runners match your current filters.' : 'No self-hosted runners found.'
-            }
+          <RunnerTable
+            runners={visible}
+            groups={groups}
+            selected={selected}
+            org={org}
+            label={label}
+            onLabel={onLabel}
+            status={status}
+            onStatus={onStatus}
           />
+        ) : (
+          <p className="fleet-empty" role="status">
+            {runners.length
+              ? 'No runners match your current filters.'
+              : selfUnavailable
+                ? 'Self-hosted runner data unavailable.'
+                : 'No self-hosted runners found.'}
+          </p>
         )}
       </article>
+      {hasHosted && (
+        <article className="pane fleet-table hosted-table">
+          <div className="ph">
+            <h2>GitHub-hosted larger runners</h2>
+            {!hostedUnavailable && <span className="tag K">{hosted.length}</span>}
+          </div>
+          {hosted.length ? (
+            <RunnerTable runners={hosted} groups={groups} selected={selected} org={org} hosted />
+          ) : (
+            <p className="fleet-empty" role="status">
+              {hostedUnavailable ? 'Larger runner data unavailable.' : 'No larger runners found.'}
+            </p>
+          )}
+        </article>
+      )}
       <footer>
-        <span>
-          <Icon name="info" size={16} />
-          {counts.online} online · {counts.idle} idle · {counts.busy} busy
-        </span>
+        {!selfUnavailable && (
+          <span>
+            <Icon name="info" size={16} />
+            Self-hosted: {counts.online} online · {counts.idle} idle · {counts.busy} busy
+          </span>
+        )}
         <div className="space" />
         <span title={`Checks for changes every ${pollInterval / 1000} seconds`}>
           Refreshes every {minutes} {minutes === 1 ? 'minute' : 'minutes'}
@@ -438,24 +283,58 @@ function Inventory({ runners, cache }) {
   );
 }
 
+function Coverage({ coverage, groups }) {
+  if (groups && coverage?.groupWarnings) {
+    if (!coverage.groupWarnings.length) return null;
+    coverage = { ...coverage, warnings: coverage.groupWarnings };
+  }
+  if (!coverage?.partial && !coverage?.warnings?.length) return null;
+  const summary = 'Some runner data may be incomplete.';
+  return coverage.warnings?.length ? (
+    <details className="runner-warning">
+      <summary>
+        {summary} View warnings ({coverage.warnings.length})
+      </summary>
+      <ul>
+        {coverage.warnings.map((warning) => (
+          <li key={warning}>{warning}</li>
+        ))}
+      </ul>
+    </details>
+  ) : (
+    <div className="runner-note Q" role="status">
+      <Icon name="alert" size={16} />
+      {summary}
+    </div>
+  );
+}
+
 export default function RunnersView() {
   const { org, setOrganizations } = useOrg();
+  const [params] = useSearchParams();
+  const groups = params.get('view') === 'groups';
   const { access, retryAccess, snapshot, error, refreshing, load } = useRunnerFleet();
-  const runners = useMemo(() => filterRunners(snapshot?.runners ?? [], { org }), [snapshot, org]);
   useEffect(() => {
-    if (!snapshot?.runners.length) return;
-    const owners = snapshot.runners.map((runner) => runner.owner).filter(Boolean);
+    if (!snapshot?.organizations.length) return;
     setOrganizations?.((known) => {
-      const merged = new Set([...known, ...owners]);
+      const merged = new Set([...known, ...snapshot.organizations]);
       return merged.size === known.length ? known : [...merged];
     });
   }, [snapshot, setOrganizations]);
   return (
     <div className="app runners">
+      <h1 className="sr-only">{groups ? 'Runner groups' : 'Runners'}</h1>
       <div className="titlebar">
-        <div className="heading">
-          <h1>Self-hosted runners</h1>
-        </div>
+        <nav className="runner-nav" aria-label="Runner views">
+          <Link to={fleetPath(org)} aria-current={groups ? undefined : 'page'}>
+            <Icon name="server" size={18} />
+            Runners
+          </Link>
+          <Link to={fleetPath(org, { groups: true })} aria-current={groups ? 'page' : undefined}>
+            <Icon name="grid" size={18} />
+            Runner groups
+          </Link>
+        </nav>
         {access?.available && (
           <div className="tools">
             {snapshot && <LastChecked snapshot={snapshot} />}
@@ -473,7 +352,7 @@ export default function RunnersView() {
       </div>
       {access && !access.available ? (
         <article className="pane runner-access">
-          <h2>Self-hosted runners unavailable</h2>
+          <h2>Runners unavailable</h2>
           <p>{access.reason || 'Could not verify access to this installation.'}</p>
           {/permission|accessible|unknown/i.test(access.reason || '') && (
             <p>
@@ -502,7 +381,12 @@ export default function RunnersView() {
               {error}
             </div>
           )}
-          <Inventory key={org} runners={runners} cache={snapshot.cache} />
+          <Coverage coverage={snapshot.coverage} groups={groups} />
+          {groups ? (
+            <RunnerGroups key={org} snapshot={snapshot} org={org} selected={params.get('group')} />
+          ) : (
+            <Inventory key={org} snapshot={snapshot} org={org} selected={params.get('runner')} />
+          )}
         </>
       )}
     </div>

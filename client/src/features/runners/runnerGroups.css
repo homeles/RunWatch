@@ -1,0 +1,237 @@
+.runners .group-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1.4fr 1.15fr minmax(191px, 0.75fr) 17px;
+  align-items: center;
+  gap: var(--between);
+  padding: 13px var(--pad);
+  overflow-wrap: anywhere;
+}
+.runners .group-headers {
+  background: var(--layer);
+  border-block: 1px solid var(--line);
+  color: var(--sub);
+  font-size: 13px;
+  padding-block: 10px;
+}
+.runners .group-row + .group-row {
+  border-top: 1px solid var(--line);
+}
+.runners .group-toggle {
+  min-height: 78px;
+  outline-offset: -3px;
+}
+.runners .group-toggle:hover,
+.runners .group-toggle[aria-expanded='true'] {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.runners .group-toggle > span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.runners .group-key b,
+.runners .group-toggle > .icon {
+  color: var(--accent);
+  font-size: 15px;
+}
+.runners .group-toggle:hover .group-key b,
+.runners .group-member:hover > span:first-child,
+.runners .policy-links a:hover {
+  text-decoration: underline;
+}
+.runners .group-scope,
+.runners .member-count,
+.runners .group-details h3,
+.runners .group-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.runners .group-scope {
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--sub);
+}
+.runners .group-scope .tag,
+.runners .policy-owner .tag {
+  font-size: 12px;
+  height: 22px;
+  padding-inline: 7px;
+}
+.runners .member-count {
+  color: var(--sub);
+  font-size: 13px;
+  display: grid;
+  grid-template-columns: 15px 95px 1fr;
+}
+.runners .member-count b {
+  color: var(--text);
+  font-size: 14px;
+}
+.runners .group-details {
+  display: grid;
+  grid-template-columns: minmax(0, 2.3fr) minmax(290px, 1fr);
+  background: var(--layer);
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.runners .group-details h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.runners .group-details h3 .icon,
+.runners .group-member > .icon {
+  color: var(--sub);
+}
+.runners .group-access,
+.runners .group-roster,
+.runners .group-members,
+.runners .policy-owner {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.runners .group-access,
+.runners .group-roster {
+  padding: 18px var(--pad);
+}
+.runners .group-roster {
+  border-left: 1px solid var(--line);
+  gap: 18px;
+}
+.runners .policy-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) repeat(2, minmax(0, 1fr));
+  gap: var(--between);
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.runners .policy-owner {
+  justify-items: start;
+  gap: 5px;
+}
+.runners .policy-missing {
+  grid-column: span 2;
+}
+.runners .policy-links {
+  color: var(--sub);
+  font-size: 13px;
+}
+.runners .policy-links li,
+.runners .policy-links summary {
+  margin-top: 5px;
+}
+.runners .policy-links a,
+.runners .policy-links summary,
+.runners .group-member {
+  color: var(--accent);
+}
+.runners .policy-links .icon {
+  display: inline;
+  vertical-align: baseline;
+}
+.runners .group-caution {
+  color: var(--queue);
+  font-size: 13px;
+}
+.runners .group-member {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+  min-height: 42px;
+}
+.runners .group-member > span:first-child {
+  flex: 1;
+}
+@media (max-width: 1100px) {
+  .runners .group-grid {
+    gap: 14px;
+    grid-template-columns: 1fr 1.2fr 1fr 191px 17px;
+  }
+  .runners .group-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .runners .group-roster {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .runners .group-caution {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 850px) {
+  .runners .group-headers {
+    display: none;
+  }
+  .runners .group-toggle {
+    grid-template-columns: minmax(0, 1fr) 17px;
+    gap: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .runners .group-toggle > .icon {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .runners .group-toggle > span {
+    grid-column: 1;
+    gap: 2px;
+  }
+  .runners .group-toggle .group-key,
+  .runners .group-toggle .group-counts {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+  .runners .member-count {
+    display: flex;
+    gap: 6px;
+  }
+  .runners .group-row + .group-row {
+    border-top: 0;
+  }
+}
+@media (max-width: 650px) {
+  .runners .group-roster,
+  .runners .policy-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .runners .policy-row {
+    gap: 8px;
+  }
+  .runners .policy-missing {
+    grid-column: auto;
+  }
+}
+
+.runners .group-restricted {
+  color: var(--queue);
+  font-size: 13px;
+}
+.runners .runner-groups .ph .search {
+  width: 270px;
+}
+.runners .group-toggle,
+.runners .machine {
+  scroll-margin-block: 100px 220px;
+}
+.runners .group-details .policy-links {
+  word-break: break-word;
+}
+.runners .group-details .policy-links a {
+  overflow-wrap: anywhere;
+}
+.runners .group-details .policy-owner,
+.runners .group-details .policy-row > div {
+  min-width: 0;
+}
+.runners .group-details .policy-row:has(.policy-links) {
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .runners .group-toggle,
+  .runners .machine {
+    scroll-margin-top: 126px;
+  }
+}

@@ -1,3 +1,68 @@
+.app.runners .titlebar {
+  padding-top: 12px;
+  margin-bottom: var(--between);
+  border-bottom: 1px solid var(--line);
+}
+.runners .runner-nav,
+.runners .runner-nav a {
+  display: flex;
+  align-items: center;
+}
+.runners .runner-nav {
+  gap: 24px;
+}
+.runners .runner-nav a {
+  gap: 8px;
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 600;
+  padding-block: 16px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+}
+.runners .runner-nav a[aria-current],
+.runners .runner-nav a:hover {
+  color: var(--accent);
+}
+.runners .runner-nav a[aria-current] {
+  border-color: currentColor;
+}
+.runners .runner-note,
+.runners .runner-warning {
+  margin-bottom: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.runners .runner-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sub);
+}
+.runners .runner-warning summary,
+.runners .runner-note.Q {
+  color: var(--queue);
+}
+.runners .runner-warning ul {
+  list-style: disc;
+  padding: 6px 0 0 20px;
+  color: var(--sub);
+}
+.runners summary {
+  cursor: pointer;
+}
+.runners .hosted-table {
+  margin-top: var(--between);
+}
+.app.runners .fleet-empty {
+  padding: 14px var(--pad);
+  border-top: 1px solid var(--line);
+  background: var(--layer);
+}
+.runners .machine,
+.runners .group-toggle {
+  scroll-margin-block: calc(var(--head) + 24px) min(35vh, 320px);
+}
 .runners .runner-access {
   display: grid;
   gap: 12px;
@@ -55,7 +120,32 @@
   max-width: 100%;
 }
 .runners .runner-list {
-  min-width: 960px;
+  --cols: 10% 19% 15% 14% 22% minmax(0, 1fr) 20px;
+}
+.runners .hosted-list {
+  --cols: 15% 22% 17% 16% 13% minmax(0, 1fr) 20px;
+}
+.runners .runner-list .tds .tc {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.runners .is-expanded {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.runners .runner-group-link {
+  display: grid;
+  gap: 3px;
+  color: var(--accent);
+}
+.runners .runner-group-link:hover > span:first-child {
+  text-decoration: underline;
+}
+.runners .hosted-status {
+  color: var(--muted);
+}
+.runners .runner-list .tags {
+  flex-wrap: wrap;
+  padding-block: 4px;
 }
 .runners .runner-list .tc:not(:last-child) {
   padding-right: 10px;
@@ -122,8 +212,8 @@
 }
 
 @media (max-width: 1199px) {
-  .runners .runner-list {
-    --cols: 11% 17% 16% 10% 25% 1fr 14px;
+  .runners .runner-list:not(.hosted-list) {
+    --cols: 11% 18% 15% 14% 21% minmax(0, 1fr) 18px;
   }
   .runners .runner-list .tc:nth-child(4) {
     display: flex;
@@ -133,6 +223,56 @@
   }
   .runners .fleet-vis > div {
     gap: 2px;
+  }
+}
+@media (max-width: 1000px) {
+  .runners .table-scroll > .runner-list {
+    min-width: 0;
+  }
+  .runners .runner-list thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .runners .runner-list .tds {
+    grid-template-columns: minmax(0, 1fr) auto 22px;
+    column-gap: 10px;
+    padding-block: 10px;
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+  }
+  .runners .runner-list .tds > .tc {
+    padding: 4px 0;
+  }
+  .runners .runner-list .tds .tc:first-child {
+    grid-row: 1;
+    grid-column: 2;
+    max-width: 28vw;
+  }
+  .runners .runner-list .tds .tc:nth-child(2) {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .runners .runner-list .tds .tc:last-child {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .runners .runner-list .tds .tc[data-column] {
+    display: grid;
+    grid-template-columns: 105px minmax(0, 1fr);
+    grid-column: 1 / -1;
+  }
+  .runners .tc[data-column]::before {
+    content: attr(data-column);
+    color: var(--sub);
+    font-size: 13px;
+  }
+  .runners .runner-group-link {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
   }
 }
 @media (max-width: 850px) {
@@ -157,6 +297,25 @@
   }
 }
 @media (max-width: 650px) {
+  .app.runners .titlebar {
+    padding-top: 6px;
+    gap: 6px;
+  }
+  .runners .runner-nav {
+    gap: 14px;
+  }
+  .runners .runner-nav a {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .runners .tools .subtle {
+    display: none;
+  }
+  .app.runners .tools .ctrl {
+    height: 32px;
+    padding-inline: 8px;
+    gap: 5px;
+  }
   .runners .fleet-summary {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
@@ -176,5 +335,11 @@
   }
   .runners .fleet-vis small {
     font-size: 14px;
+  }
+}
+
+@media (max-width: 385px) {
+  .runners .runner-nav a .icon {
+    display: none;
   }
 }

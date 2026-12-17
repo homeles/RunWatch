@@ -14,7 +14,7 @@ RunWatch is a real-time monitoring application for GitHub Actions workflows. It 
 - 📊 Dashboard displaying current and historical workflow runs
 - 🔍 Detailed view of individual workflow runs and jobs
 - 📈 Statistics and analytics on workflow performance
-- 🤖 **Self-hosted runners monitoring** — view runner status, OS, labels, runner groups across all installations
+- 🤖 **Runners and runner groups** — follow a runner to its group, see organization and repository access, and navigate back to self-hosted and larger GitHub-hosted members
 - 🔔 WebSocket-based real-time updates
 - 🔒 Security hardened: rate limiting, CORS allowlist, helmet headers, MongoDB auth, admin token protection
 
@@ -200,6 +200,22 @@ The board shows repositories with the newest matching runs first, across all pag
 - **Settings** shows the previous sync scope and errors. **Review sync** does not start an import; confirm separately to start it.
 
 The board uses `GET /api/board` (repository pagination, `org`, `search`, `status`, `sort=recent|name`, `pinned`, `page`, `pageSize`). `GET /api/stats?days=0|7|30|90` returns totals and daily outcomes. Use `daily` for charts; `recentRuns` is a compatibility sample of up to 100 runs.
+
+### Runners and runner groups
+
+Open **Runners → Runner groups**, or select a group name in the runner inventory. Expand a group to see the connected organizations, selected repositories, public-repository policy, workflow restrictions, and runner membership. Select a member to open its runner details. These views are read-only. They share the same two-minute inventory cache and support direct links and browser navigation.
+
+- An organization-owned group and an inherited enterprise group can both be named `Default`. GitHub's organization API can also give the *same* enterprise group a different ID in each organization. Use `RUNWATCH_RUNNER_ENTERPRISES` to identify which connected organizations belong to each enterprise. In a Compose `.env` file, use single quotes around the JSON:
+
+  ```dotenv
+  RUNWATCH_RUNNER_ENTERPRISES='{"acme":["acme-mobile","acme-cloud","acme-web"]}'
+  ```
+
+  This is a tenant map, **not an access list**. Only GitHub's responses establish group visibility and membership. Inherited groups are joined by enterprise and group name, while local groups stay scoped by organization and ID. Without a mapping, inherited groups from different organizations stay separate rather than guessing. Update the map when adding or moving organizations, then recreate the server.
+- The GitHub App uses its existing **Self-hosted runners: Read** permission. The organization view shows observed visibility, not an enterprise-wide grant. One organization might allow all eligible repositories, another just one, and another none. Group membership alone does not guarantee a job can run. Larger GitHub-hosted runners are listed separately and never counted as idle self-hosted capacity.
+- A denied or incomplete read is not a zero count. GitHub group and membership lists are paged independently (up to 10,000 entries per list); selected repository lists show up to 1,000 names and the API total when available. Separate repository-level runner lookups retain the existing first-100-repository limit per installation to avoid an API request for every repository in large organizations. This limit does not cap organization group enumeration.
+
+**Optional enterprise catalog:** Groups shared with no connected organization cannot be discovered from organization installations. For an authorized enterprise catalog, a server operator may set `RUNWATCH_ENTERPRISE_TOKEN_FILE` to a **read-only mounted secret file** in the server container, in addition to the map above. Do not put a token value in the browser, Compose file or repository. The server uses only GET requests. GitHub documents separate enterprise authorization for [runner groups](https://docs.github.com/en/enterprise-cloud@latest/rest/actions/self-hosted-runner-groups#list-self-hosted-runner-groups-for-an-enterprise); the classic `manage_runners:enterprise` scope is write-capable. Prefer the organization-only mode unless enterprise-wide visibility is required and your administrator approves that access. The catalog reveals group membership and selected organizations to RunWatch viewers, so restrict access to the dashboard accordingly. When the catalog is absent or unavailable, RunWatch does not infer which other organizations have access.
 
 ## Security
 
