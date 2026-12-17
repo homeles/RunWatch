@@ -23,6 +23,10 @@ test('a completed workflow ends at its last completed job rather than a later me
   expect(durationMs({ run: { ...run, updated_at: '2026-05-30' } })).toBeNull();
   expect(formatMs(null)).toBe('—');
 });
+test('a months-late metadata edit without jobs is not a workflow duration', () => {
+  expect(durationMs({ run, jobs: [] })).toBeNull();
+  expect(durationMs({ run: { ...run, updated_at: '2026-06-01T00:01:00Z' } })).toBe(60000);
+});
 test('a terminal conclusion survives a late job; a fresh attempt uses the live clock', () => {
   expect(statusKey({ ...run, status: 'in_progress' })).toBe('failure');
   const active = { ...run, status: 'in_progress', conclusion: null };

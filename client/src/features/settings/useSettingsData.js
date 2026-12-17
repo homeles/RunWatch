@@ -76,15 +76,25 @@ export default function useSettingsData() {
       readHistory();
       readActive();
     }
+    // Initial reads already run on mount. Only repeat them after an actual
+    // disconnect, not when the first handshake completes during page load.
+    let interrupted = false;
+    function disconnect() {
+      interrupted = true;
+    }
     function reconnect() {
+      if (!interrupted) return;
+      interrupted = false;
       setLimits(null);
       refresh();
     }
+    socket.on('disconnect', disconnect);
     socket.on('connect', reconnect);
     socket.on('syncProgress', progress);
     socket.on('rateLimitUpdate', rateLimit);
     socket.on('syncStatus', status);
     return () => {
+      socket.off('disconnect', disconnect);
       socket.off('connect', reconnect);
       socket.off('syncProgress', progress);
       socket.off('rateLimitUpdate', rateLimit);

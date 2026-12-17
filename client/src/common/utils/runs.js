@@ -45,7 +45,12 @@ export function durationMs({ run, jobs, lastJobAt } = {}, now = Date.now()) {
     const date = timestamp(job.completed_at);
     if (Number.isFinite(date) && date >= start && (!Number.isFinite(finish) || date > finish)) finish = date;
   }
-  if (!Number.isFinite(finish) || finish < start) finish = timestamp(run.updated_at);
+  if (!Number.isFinite(finish) || finish < start) {
+    finish = timestamp(run.updated_at);
+    // With no recorded job end, don't mistake a later metadata edit for weeks of execution.
+    // https://docs.github.com/actions/reference/limits (workflow execution limit)
+    if (finish - start > 35 * 86400000) return null;
+  }
   return finish >= start ? finish - start : null;
 }
 export function formatMs(ms) {
