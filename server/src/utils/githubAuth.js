@@ -1,6 +1,7 @@
 import { createAppAuth } from '@octokit/auth-app';
 import { Octokit } from '@octokit/rest';
 import fs from 'fs';
+import { trackInstallation } from '../services/githubQuota.js';
 
 export const getGitHubClient = async (installationId = null) => {
     const privateKeyPath = process.env.GITHUB_APP_PRIVATE_KEY_PATH;
@@ -58,6 +59,7 @@ export const getGitHubClient = async (installationId = null) => {
             };
         }
 
+        trackInstallation(octokit, installationId);
         return { app: octokit };
     } catch (error) {
         console.error('Error in getGitHubClient:', error);

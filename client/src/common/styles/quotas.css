@@ -1,0 +1,232 @@
+.quota {
+  position: relative;
+  flex: none;
+  font-size: 13px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.quota-button,
+.quota-title,
+.quota-name,
+.quota-note,
+.quota-title button {
+  display: flex;
+  align-items: center;
+}
+.quota-button {
+  gap: 6px;
+  padding: 0 9px;
+  height: 31px;
+  white-space: nowrap;
+  border: 1px solid var(--outline);
+  border-radius: 7px;
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 590;
+}
+.quota-button:hover,
+.quota-button[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.quota-button b {
+  font-weight: 690;
+}
+.quota-key,
+.quota-denominator,
+.quota-arrow,
+.quota-muted,
+.quota-note,
+.quota-bottom {
+  color: var(--sub);
+}
+.quota-key {
+  font-weight: 540;
+}
+.quota-denominator {
+  font-weight: 465;
+  margin-left: -2px;
+}
+.quota-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 12px);
+  width: min(370px, calc(100vw - 24px));
+  border: 1px solid var(--outline);
+  border-radius: 11px;
+  box-shadow: 0 10px 38px #0007;
+  z-index: 45;
+  padding: 15px 17px 12px;
+  color: var(--text);
+}
+.quota-title,
+.quota-name,
+.quota-note {
+  justify-content: space-between;
+  gap: 10px;
+}
+.quota-title h2 {
+  font-weight: 640;
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+.quota-title button {
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.quota-title button:hover {
+  color: var(--accent);
+  background: var(--hover);
+}
+.quota-popover p {
+  font-size: 13px;
+  font-weight: 460;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  margin: 4px 0 9px;
+}
+.quota-popover p strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.quota-popover ul {
+  max-height: min(55vh, 410px);
+  overflow: auto;
+  list-style: none;
+}
+.quota-row {
+  border-top: 1px solid var(--line);
+  padding: 13px 0;
+}
+.quota-name {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.quota-name strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.quota-focus .quota-name strong {
+  color: var(--accent);
+}
+.quota-name span {
+  font-weight: 580;
+  white-space: nowrap;
+}
+.quota-track {
+  border-radius: 3px;
+  overflow: hidden;
+  height: 5px;
+  margin: 9px 0 7px;
+  background: var(--outline);
+}
+.quota-track i {
+  display: block;
+  background: currentColor;
+  height: 100%;
+  border-radius: inherit;
+}
+.quota-note,
+.quota-bottom {
+  font-size: 12px;
+}
+.quota-bottom {
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+  font-weight: 460;
+}
+@media (max-width: 1500px) {
+  .topbar .updated {
+    display: none;
+  }
+}
+@media (min-width: 1001px) and (max-width: 1200px) {
+  .quota-wide {
+    display: none;
+  }
+  .topbar .org {
+    max-width: 16vw;
+  }
+}
+@media (max-width: 1000px) {
+  .topbar .navwrap {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: 62px 44px;
+    column-gap: 12px;
+  }
+  .topbar .navwrap .space,
+  .topbar .sep,
+  .topbar .docs {
+    display: none;
+  }
+  .topbar .navwrap .org {
+    max-width: 100%;
+    justify-self: start;
+  }
+  .topbar nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .quota-popover {
+    position: fixed;
+    top: 56px;
+    right: 12px;
+    max-height: calc(100dvh - 68px);
+    overflow-y: auto;
+  }
+}
+@media (max-width: 735px) {
+  .quota-wide {
+    display: none;
+  }
+  .topbar .navwrap {
+    column-gap: 9px;
+  }
+  .quota-button {
+    gap: 5px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .quota-arrow {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .quota-button > .icon:first-child {
+    display: none;
+  }
+  .topbar .navwrap {
+    column-gap: 8px;
+  }
+  .topbar .org {
+    gap: 2px;
+  }
+  .topbar .org .icon {
+    width: 12px;
+  }
+  .quota-popover {
+    right: 12px;
+  }
+  .quota-name strong {
+    font-size: 13px;
+  }
+  .topbar .org .ellip {
+    min-width: 0;
+  }
+}
+@media (max-width: 365px) {
+  .topbar .brand .logo {
+    display: none;
+  }
+  .quota-button {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .topbar .navwrap {
+    column-gap: 6px;
+  }
+}

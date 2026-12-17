@@ -6,6 +6,7 @@ import { Icon, Logo } from './Icon';
 import '../styles/theme.css';
 import '../styles/views.css';
 import '../styles/controls.css';
+import GitHubQuota from './GitHubQuota';
 
 const destinations = [
   ['/', 'flow', 'Workflows'],
@@ -76,6 +77,7 @@ function Header() {
           ))}
         </nav>
         <div className="space" />
+        {process.env.REACT_APP_DEMO_MODE !== 'true' && <GitHubQuota org={org} />}
         <div className={`live ${connected ? '' : 'offline'}`} role="status">
           <i />
           {connected ? 'Live' : 'Disconnected'}

@@ -22,6 +22,11 @@ api.interceptors.response.use(undefined, async (error) => {
 
 // API Services
 const apiService = {
+  async getRateLimits() {
+    const { data } = await api.get(`${API_URL}/github/rate-limits`, { timeout: 15000 });
+    return data.data;
+  },
+
   async getBoard(params, signal) {
     const { data } = await api.get(`${API_URL}/board`, { params, signal });
     return data.data;

@@ -201,6 +201,12 @@ The board shows repositories with the newest matching runs first, across all pag
 
 The board uses `GET /api/board` (repository pagination, `org`, `search`, `status`, `sort=recent|name`, `pinned`, `page`, `pageSize`). `GET /api/stats?days=0|7|30|90` returns totals and daily outcomes. Use `daily` for charts; `recentRuns` is a compatibility sample of up to 100 runs.
 
+### GitHub App API budget
+
+The **API** counter next to **Live** shows remaining REST core requests for the selected installation. With **All organizations** selected, **API · lowest** shows the installation with the lowest remaining percentage, not a combined budget. Select the counter for each installation’s used, remaining, limit and reset time. Amber means at most 25% remains; red means at most 10%. Unavailable or stale data is marked separately from a real zero.
+
+RunWatch reads the rate-limit headers on installation requests. Active dashboards refresh the shared snapshot each minute; the server checks `GET /rate_limit` only when recent headers are missing. This reports GitHub’s installation-wide counters, not just calls made by this RunWatch instance. It excludes GraphQL, search, secondary limits and optional enterprise credentials.
+
 ### Runners and runner groups
 
 Open **Runners → Runner groups**, or select a group name in the runner inventory. Expand a group to see the connected organizations, selected repositories, public-repository policy, workflow restrictions, and runner membership. Select a member to open its runner details. These views are read-only. They share the same two-minute inventory cache and support direct links and browser navigation.
