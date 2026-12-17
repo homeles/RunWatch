@@ -223,6 +223,11 @@ test('stats distinguish all stored runs from outcomes, including startup failure
     totals.some((stage) => stage.$match),
     false
   );
+  // Every view must agree when a late job event regresses a terminal run's status.
+  for (const pipeline of [totals, chart]) {
+    const result = pipeline.find((stage) => stage.$set?.status).$set.status;
+    assert.deepEqual(result.$let.vars.key.$ifNull, ['$run.conclusion', '$run.status']);
+  }
   const metrics = totals.find((stage) => stage.$group).$group;
   const byDay = chart.find((stage) => stage.$group).$group;
   assert.deepEqual(metrics.failedRuns.$sum.$cond[0].$in[1], ['failure', 'startup_failure', 'timed_out']);

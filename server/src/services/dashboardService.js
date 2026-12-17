@@ -187,10 +187,6 @@ export async function getBoard(query) {
 }
 
 const DAY = 86_400_000;
-// Legacy statistics also counted completed records with a conclusion but no status.
-const statsStatus = {
-  $cond: [{ $in: ['$run.status', ACTIVE] }, '$run.status', { $ifNull: ['$run.conclusion', '$run.status'] }],
-};
 const countStatuses = (...statuses) => ({ $sum: { $cond: [{ $in: ['$status', statuses] }, 1, 0] } });
 
 // Keep the first predicate indexable for both BSON dates and ISO backup data.
@@ -221,7 +217,7 @@ export async function calculateWorkflowStats(days = '0', now = new Date()) {
   const [stats, daily, recentRuns] = await Promise.all([
     WorkflowRun.aggregate([
       ...(window ? lastDays(window) : [{ $set: { created: dateOrNull('$run.created_at') } }]),
-      { $set: { status: statsStatus } },
+      { $set: { status: statusKey } },
       {
         $group: {
           _id: '$repository.fullName',
@@ -248,7 +244,7 @@ export async function calculateWorkflowStats(days = '0', now = new Date()) {
     ]).allowDiskUse(true),
     WorkflowRun.aggregate([
       ...lastDays(Math.min(window || 14, 14)),
-      { $set: { status: statsStatus } },
+      { $set: { status: statusKey } },
       {
         $group: {
           _id: {
