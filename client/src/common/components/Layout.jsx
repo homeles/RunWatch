@@ -77,7 +77,7 @@ function Header() {
           ))}
         </nav>
         <div className="space" />
-        {process.env.REACT_APP_DEMO_MODE !== 'true' && <GitHubQuota org={org} />}
+        <GitHubQuota org={org} />
         <div className={`live ${connected ? '' : 'offline'}`} role="status">
           <i />
           {connected ? 'Live' : 'Disconnected'}

@@ -30,6 +30,7 @@ export default function DatabaseCard({ database, onRestored }) {
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState(null);
   const input = useRef(null);
+  const demo = process.env.REACT_APP_DEMO_MODE === 'true';
   const { token, setToken } = useAdminToken();
   const updated = db?.lastUpdated?.run?.run?.updated_at;
 
@@ -138,16 +139,17 @@ export default function DatabaseCard({ database, onRestored }) {
             )}
           </div>
           <div className="dbactions">
-            <button className="ctrl" type="button" disabled={!!busy} onClick={() => execute({})}>
+            <button className="ctrl" type="button" disabled={demo || !!busy} onClick={() => execute({})}>
               <Icon name="download" size={16} />
               Back up
             </button>
-            <button className="ctrl" type="button" disabled={!!busy} onClick={() => input.current.click()}>
+            <button className="ctrl" type="button" disabled={demo || !!busy} onClick={() => input.current.click()}>
               <Icon name="history" size={16} />
               Restore…
             </button>
             <input
               hidden
+              disabled={demo}
               type="file"
               ref={input}
               aria-label="Select backup file"
@@ -160,7 +162,7 @@ export default function DatabaseCard({ database, onRestored }) {
           </div>
           <div className="secure">
             <Icon name="lock" size={14} />
-            Admin token required
+            {demo ? 'Backup and restore are disabled in the demo' : 'Admin token required'}
           </div>
           {busy && (
             <div className="secure" role="status">

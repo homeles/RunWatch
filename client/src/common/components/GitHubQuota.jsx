@@ -152,7 +152,7 @@ export default function GitHubQuota({ org }) {
       {open && (
         <section id={panel} className="quota-popover pane" aria-label="GitHub App REST API quotas">
           <div className="quota-title">
-            <h2>GitHub App · REST API</h2>
+            <h2>GitHub App · REST API{process.env.REACT_APP_DEMO_MODE === 'true' && ' (demo)'}</h2>
             <button
               type="button"
               onClick={refresh}

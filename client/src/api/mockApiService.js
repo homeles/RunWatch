@@ -1,180 +1,121 @@
-// Mock API Service for RunWatch Demo Mode
-// Drop-in replacement for apiService — returns mock data with simulated latency
+import { allRuns, organizations, computeStats } from './mockData';
+import { demoFleet } from './mockFleet';
 
-import { allRuns, repos, computeWorkflowMetrics, computeJobMetrics, computeStats, mockRunners, mockRunnersSummary } from './mockData';
-
-const delay = (ms = 300) => new Promise(r => setTimeout(r, ms + Math.random() * 200));
-
+// State belongs to this page only. Reloading recreates the original sample data.
+let rows = [...allRuns];
+const now = Date.now();
+const findRun = (id) => rows.find((x) => x.run.id === Number(id));
+function syncRecord(installation, maxWorkflowRuns, completed) {
+  const {
+    id,
+    account: { login: name },
+  } = installation;
+  const selected = rows.filter((x) => x.repository.owner === name);
+  const counts = new Map();
+  for (const { workflow } of selected)
+    counts.set(workflow.id, Math.min(maxWorkflowRuns, (counts.get(workflow.id) || 0) + 1));
+  const repositories = new Set(selected.map((x) => x.repository.fullName)).size;
+  return {
+    _id: `sync-${id}-${completed}`,
+    organization: { id, name, type: 'Organization' },
+    status: 'completed',
+    startedAt: new Date(completed - 60000).toISOString(),
+    completedAt: new Date(completed).toISOString(),
+    config: { maxWorkflowRuns },
+    results: {
+      organization: name,
+      totalRepositories: repositories,
+      repositories,
+      workflows: counts.size,
+      runs: Array.from(counts.values()).reduce((a, b) => a + b, 0),
+      errors: [],
+    },
+  };
+}
+const history = organizations.map((org, i) => syncRecord(org, 50, now - 9000000 - i * 86400000));
 const mockApiService = {
-  getWorkflowRuns: async (page = 1, pageSize = 30, search = '', status = 'all') => {
-    await delay();
-    let filtered = [...allRuns];
-    if (search) {
-      const q = search.toLowerCase();
-      filtered = filtered.filter(r =>
-        r.repository.fullName.toLowerCase().includes(q) ||
-        r.workflow.name.toLowerCase().includes(q) ||
-        r.run.head_branch?.toLowerCase().includes(q)
-      );
-    }
-    if (status !== 'all') {
-      filtered = filtered.filter(r => r.run.status === status || r.run.conclusion === status);
-    }
-    const total = filtered.length;
-    const start = (page - 1) * pageSize;
-    const data = filtered.slice(start, start + pageSize);
+  async getWorkflowRuns() {
+    return { data: rows };
+  },
+  async getRepoWorkflowRuns(repo, workflow) {
     return {
-      data,
-      pagination: { total, page, pageSize, totalPages: Math.ceil(total / pageSize) },
+      data: rows.filter((x) => x.repository.fullName === repo && (!workflow || x.workflow.name === workflow)),
     };
   },
-
-  getRepoWorkflowRuns: async (repoName, workflowName = null, page = 1, pageSize = 30) => {
-    await delay();
-    let filtered = allRuns.filter(r => r.repository.fullName === repoName);
-    if (workflowName) {
-      filtered = filtered.filter(r => r.workflow.name === workflowName);
-    }
-    const total = filtered.length;
-    const start = (page - 1) * pageSize;
-    const data = filtered.slice(start, start + pageSize);
-    return {
-      data,
-      pagination: { total, page, pageSize, totalPages: Math.ceil(total / pageSize) },
-    };
+  async getWorkflowRunById(id) {
+    return findRun(id);
   },
-
-  getWorkflowRunById: async (id) => {
-    await delay();
-    return allRuns.find(r => r.run.id === parseInt(id)) || null;
+  async deleteWorkflowRun(id) {
+    rows = rows.filter((x) => x.run.id !== Number(id));
   },
-
-  syncWorkflowRun: async (id) => {
-    await delay(800);
-    // Simulate a sync — just return the same run
-    return allRuns.find(r => r.run.id === parseInt(id)) || null;
+  async syncWorkflowRun(id) {
+    return findRun(id);
   },
-
-  deleteWorkflowRun: async (id) => {
-    await delay(400);
-    return { deleted: true, runId: id };
+  async syncWorkflowRuns(repo) {
+    return rows.filter((x) => x.repository.fullName === repo);
   },
-
-  syncWorkflowRuns: async (repoName) => {
-    await delay(1500);
-    return allRuns.filter(r => r.repository.fullName === repoName).slice(0, 10);
+  async syncStaleWorkflowRuns() {
+    return { synced: 0, failed: 0 };
   },
-
-  getWorkflowStats: async () => {
-    await delay();
-    return computeStats();
+  async getWorkflowStats(days) {
+    return computeStats(rows, days);
   },
-
-  getOrganizations: async () => {
-    await delay();
-    return {
-      success: true,
-      data: [
-        {
-          id: 1,
-          account: { login: 'acme-corp', avatar_url: 'https://avatars.githubusercontent.com/u/1?v=4' },
-          app_slug: 'runwatch-demo',
-        },
-      ],
-    };
+  async getOrganizations() {
+    return { data: organizations };
   },
-
-  syncGitHubData: async (installationId, options = {}) => {
-    await delay(2000);
-    return { success: true, message: 'Demo mode — sync simulated', synced: 0 };
+  async getRunnersStatus() {
+    return { available: true };
   },
-
-  getDatabaseStatus: async () => {
-    await delay();
-    return {
-      status: 'connected',
-      collections: {
-        workflowRuns: allRuns.length,
-        repositories: repos.length,
-      },
-      dbSize: '24.5 MB',
-    };
+  async getRunners() {
+    return demoFleet(rows);
   },
-
-  getSyncHistory: async () => {
-    await delay();
-    return {
-      success: true,
-      data: [
-        { _id: 'sync_1', startedAt: new Date(Date.now() - 3600000).toISOString(), completedAt: new Date(Date.now() - 3500000).toISOString(), status: 'completed', runsProcessed: 45 },
-        { _id: 'sync_2', startedAt: new Date(Date.now() - 86400000).toISOString(), completedAt: new Date(Date.now() - 86300000).toISOString(), status: 'completed', runsProcessed: 120 },
-      ],
-    };
-  },
-
-  getActiveSync: async () => {
-    await delay();
-    return { success: true, data: null };
-  },
-
-  getActiveMetrics: async () => {
-    await delay();
-    return computeWorkflowMetrics();
-  },
-
-  getQueuedWorkflows: async () => {
-    await delay();
-    return allRuns.filter(r => r.run.status === 'queued');
-  },
-
-  async createDatabaseBackup(adminToken) {
-    await delay(500);
-    return { success: true, data: { backup: 'demo-backup-data', timestamp: new Date().toISOString() } };
-  },
-
-  async restoreDatabaseBackup(backupData, adminToken) {
-    await delay(1000);
-    return { success: true, message: 'Demo mode — restore simulated' };
-  },
-
-  getWorkflowMetrics: async () => {
-    await delay();
-    return computeWorkflowMetrics();
-  },
-
-  getJobMetrics: async () => {
-    await delay();
-    return computeJobMetrics();
-  },
-
-  // Runner methods
-  getRunnersStatus: async () => {
-    await delay(100);
-    return { available: true, reason: 'Demo mode — runners always available' };
-  },
-
-  getRunners: async (filters = {}) => {
-    await delay();
-    let runners = [...mockRunners];
-    if (filters.status && filters.status !== 'all') {
-      runners = runners.filter(r => r.status === filters.status);
-    }
-    return {
-      runners,
-      summary: mockRunnersSummary,
-      cache: { ttlMs: 120000, cachedAt: new Date().toISOString(), ageMs: 0, valid: true },
-    };
-  },
-
-  getRunnerById: async (id) => {
-    await delay();
-    return mockRunners.find(r => r.id === Number(id)) || null;
-  },
-
-  invalidateRunnerCache: async () => {
-    await delay(100);
+  async invalidateRunnerCache() {
     return { invalidated: true };
   },
+  async getRateLimits() {
+    const checkedAt = Date.now();
+    return organizations.map(({ id, account: { login } }, i) => {
+      const limit = 15000,
+        remaining = [14759, 11354, 9564][i];
+      const firstReset = now + [12, 27, 37][i] * 60000;
+      const resetAt = firstReset + Math.max(0, Math.floor((checkedAt - firstReset) / 3600000) + 1) * 3600000;
+      return { id, login, remaining, limit, used: limit - remaining, checkedAt, resetAt };
+    });
+  },
+  async getJobMetrics() {
+    const metrics = Object.fromEntries(
+      organizations.map(({ account }) => [account.login, { queued: 0, inProgress: 0 }]),
+    );
+    for (const { repository, jobs } of rows)
+      for (const job of jobs) {
+        if (job.status === 'queued') metrics[repository.owner].queued++;
+        if (job.status === 'in_progress') metrics[repository.owner].inProgress++;
+      }
+    return metrics;
+  },
+  async getDatabaseStatus() {
+    return {
+      ok: 1,
+      totalWorkflows: rows.length,
+      collections: 2,
+      indexes: 4,
+      dataSize: 2850000,
+      storageSize: 3200000,
+      avgObjSize: 8200,
+      lastUpdated: { run: rows[0] },
+    };
+  },
+  async getSyncHistory() {
+    return { data: history.slice(0, 10) };
+  },
+  async getActiveSync() {
+    return { data: null };
+  },
+  async syncGitHubData(id, { maxWorkflowRuns }) {
+    const installation = organizations.find((x) => String(x.id) === String(id));
+    const record = syncRecord(installation, maxWorkflowRuns, Date.now());
+    history.unshift(record);
+    return { results: record.results };
+  },
 };
-
 export default mockApiService;

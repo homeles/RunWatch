@@ -1,14 +1,7 @@
-// Socket Service proxy — switches between real and mock based on REACT_APP_DEMO_MODE
-import * as realSocket from './realSocketService';
-import * as mockSocket from './mockSocketService';
+import { io } from 'socket.io-client';
 
-const isDemoMode = process.env.REACT_APP_DEMO_MODE === 'true';
-
-const active = isDemoMode ? mockSocket : realSocket;
-
-export const socket = active.socket;
-export const setupSocketListeners = active.setupSocketListeners;
-export const defaultAlertConfig = isDemoMode ? {} : (realSocket.defaultAlertConfig || {});
-
-const socketExports = { socket, setupSocketListeners, defaultAlertConfig };
-export default socketExports;
+// One connection per tab. Views subscribe and clean up only their own listeners.
+export const socket = io(process.env.REACT_APP_WEBSOCKET_URL || window.location.origin, {
+  transports: ['websocket'],
+  path: '/socket.io',
+});
