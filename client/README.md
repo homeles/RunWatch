@@ -23,7 +23,7 @@ The [organization context](src/common/context/OrgContext.js) reads the `org` que
 
 ## Data and live updates
 
-[apiService.js](src/api/apiService.js) uses `REACT_APP_API_URL`. [socketService.js](src/api/socketService.js) opens one Socket.IO connection per tab at `/socket.io` using `REACT_APP_WEBSOCKET_URL` or the page origin. The [API counter](src/common/components/GitHubQuota.jsx) subscribes to `githubQuota` events and refreshes the shared snapshot every minute while the tab is visible. Demo mode hides the counter.
+[apiService.js](src/api/apiService.js) uses `REACT_APP_API_URL`. [socketService.js](src/api/socketService.js) opens one Socket.IO connection per tab at `/socket.io` using `REACT_APP_WEBSOCKET_URL` or the page origin. The [API counter](src/common/components/GitHubQuota.jsx) subscribes to `githubQuota` events and refreshes the shared snapshot every minute while the tab is visible. The [GitHub Pages demo](https://homeles.github.io/RunWatch/) builds from the `demo` branch. It replaces both services with sample data at build time and uses hash routes so deep links survive a page reload.
 
 ## Client checks
 

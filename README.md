@@ -2,7 +2,7 @@
 
 RunWatch is a self-hosted dashboard for GitHub Actions. See which workflows are failing across your organizations, follow a run to its failed step, and check which runner groups can take a queued job.
 
-[Dashboard guide](docs/dashboard.md) · [Set up RunWatch](#setup-instructions) · [Docker Compose](#docker-deployment) · [Helm](helm/runwatch/README.md) · [Development](#development)
+[Try the demo](https://homeles.github.io/RunWatch/) · [Dashboard guide](docs/dashboard.md) · [Set up RunWatch](#setup-instructions) · [Docker Compose](#docker-deployment) · [Helm](helm/runwatch/README.md) · [Development](#development)
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/images/dashboard/mobile.png">

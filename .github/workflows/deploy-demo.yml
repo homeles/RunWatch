@@ -8,46 +8,39 @@ on:
       - '.github/workflows/deploy-demo.yml'
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
+permissions: {}
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  sync-and-deploy:
-    name: 🎭 Sync & Deploy Demo
+  build:
+    name: Build demo
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/demo'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: write
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
     steps:
-      - name: Checkout demo branch
-        uses: actions/checkout@v4
+      - name: Check out demo branch
+        uses: actions/checkout@v6
         with:
           ref: demo
           fetch-depth: 0
 
       - name: Sync main into demo
-        if: github.ref != 'refs/heads/demo'
+        if: github.ref == 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git fetch origin main
-          # Merge main into demo, keeping demo's versions on conflict
-          git merge origin/main --no-edit -X ours || {
-            echo "⚠️ Merge conflict — resolving with demo branch versions"
-            git checkout --ours .
-            git add .
-            git commit --no-edit
-          }
+          git merge origin/main --no-edit -X ours
           git push origin demo
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: 'npm'
@@ -65,11 +58,42 @@ jobs:
           CI: 'false'
         run: npm run build
 
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload Pages artifact
+        id: upload
+        uses: actions/upload-pages-artifact@v5
         with:
           path: client/build
 
+  deploy:
+    name: Deploy demo
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # An upload can finish before the run's artifact listing has caught up.
+      - name: Wait for this build's Pages artifact
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]] || { echo '::error::Missing Pages artifact ID'; exit 1; }
+          for delay in 1 2 4 8 16 30; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" \
+              | jq -e --arg id "$ARTIFACT_ID" 'any(.artifacts[]; (.id | tostring) == $id and .name == "github-pages" and .expired == false and .size_in_bytes > 0)' >/dev/null; then
+              exit 0
+            fi
+            sleep "$delay"
+          done
+          echo "::error::Pages artifact $ARTIFACT_ID was not visible in run $GITHUB_RUN_ID"
+          exit 1
+
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
