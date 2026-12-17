@@ -135,21 +135,9 @@ jobs:
         run: npm ci --legacy-peer-deps
 
       - name: 🧪 Run tests
-        run: npx react-scripts test --ci --coverage --watchAll=false --reporters=default --reporters=jest-junit 2>/dev/null || echo "No tests found — skipping"
+        run: npm test -- --ci --watchAll=false --runInBand
         env:
           CI: true
-          JEST_JUNIT_OUTPUT_DIR: ./reports
-          JEST_JUNIT_OUTPUT_NAME: junit.xml
-
-      - name: 📊 Test results summary
-        if: always()
-        run: |
-          echo "### 🧪 Client Test Results" >> $GITHUB_STEP_SUMMARY
-          if [ -f reports/junit.xml ]; then
-            echo "✅ Tests executed — see artifacts for details" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "⚠️ No test files found. Consider adding tests to improve coverage." >> $GITHUB_STEP_SUMMARY
-          fi
 
   # ── Server Pipeline ────────────────────────────────────────
   server-build:
@@ -178,6 +166,9 @@ jobs:
 
       - name: ✅ Syntax validation
         run: node --check server.js && echo "✅ server.js syntax OK"
+
+      - name: 🧪 Server tests
+        run: npm test
 
       - name: 📋 Dependency audit
         run: |
@@ -284,35 +275,21 @@ jobs:
         run: docker compose config -q
 
       - name: 🚀 Start services
-        run: docker compose up -d --build --wait --wait-timeout 120 2>&1 || true
+        run: docker compose up -d --build --wait --wait-timeout 120
 
       - name: 🏥 Health checks
         run: |
           echo "### 🔗 Integration Test Results" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
-          # Wait for services
-          sleep 10
+          docker compose ps
+          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS --max-time 10 http://localhost:5001/api/health | jq -e '.status == "ok"'
+          curl -fsS --max-time 10 http://localhost/ | grep -i '<title>RunWatch'
+          curl -fsS --max-time 10 http://localhost/api/board | jq -e '.success and (.data.repositories | type == "array")'
+          curl -fsS --max-time 10 'http://localhost/api/stats?days=7' | jq -e '.success and (.data.daily | type == "array")'
 
-          # Check container status
-          echo "**Container Status:**" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          docker compose ps >> $GITHUB_STEP_SUMMARY 2>&1
-          echo '```' >> $GITHUB_STEP_SUMMARY
-
-          # Test server health
-          if curl -sf http://localhost:5001/api/health --max-time 10 2>/dev/null; then
-            echo "✅ Server health check passed" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "⚠️ Server health endpoint not responding (may need /api/health route)" >> $GITHUB_STEP_SUMMARY
-          fi
-
-          # Test client
-          if curl -sf http://localhost --max-time 10 2>/dev/null | head -1 | grep -q "html"; then
-            echo "✅ Client serving HTML" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "⚠️ Client not responding on port 80" >> $GITHUB_STEP_SUMMARY
-          fi
+      - name: Verify board and stats against MongoDB
+        run: docker compose exec -T -e RUNWATCH_TEST_DB=disposable server node scripts/check-board.mjs
 
       - name: 📋 Logs on failure
         if: failure()
@@ -347,6 +324,6 @@ jobs:
 
       - name: ❌ Fail if critical jobs failed
         if: |
-          needs.client-build.result == 'failure' ||
-          needs.server-build.result == 'failure'
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled')
         run: exit 1

@@ -52,7 +52,7 @@ The application is structured as follows:
 ### Prerequisites
 
 - Node.js (v22+; v24 LTS recommended)
-- MongoDB
+- MongoDB 5.2 or later (the repository board uses `$top` and `$topN`; use a supported release such as 7.0 or 8.0).
 - GitHub repository with Actions workflows
 - Ability to configure GitHub webhooks
 
@@ -189,6 +189,17 @@ The application is structured as follows:
 3. Click on individual workflow runs to view detailed information about the jobs and steps.
 
 4. Check the Statistics page for insights on workflow performance and trends.
+
+### Using the repository board
+
+Use the organization selector to scope the board, runners and statistics. Press `/` to find a repository or workflow. Pin repositories with the pin icon, then select **Pinned** to show only those repositories. Pins (up to 30), page size and the queue warning threshold are saved in the browser.
+
+- A workflow badge describes its latest run. The ten history tiles run from oldest to newest. Select a tile to inspect a run, or a workflow name to see history. Status filters apply to the latest run and leave older tiles intact.
+- A recurring failure counts a named step once per failed run, even in a matrix. The run timeline highlights the failed step when timestamps are available.
+- **Statistics** counts passes and failures (including startup failures and timeouts) in the pass-rate denominator. Date filters use UTC calendar days. **Export CSV** includes every repository in the current selection.
+- **Settings** shows the previous sync scope and errors. **Review sync** does not start an import; confirm separately to start it.
+
+The board uses `GET /api/board` (repository pagination, `org`, `search`, `status`, `pinned`, `page`, `pageSize`). `GET /api/stats?days=0|7|30|90` returns totals and daily outcomes. Use `daily` for charts; `recentRuns` is a compatibility sample of up to 100 runs.
 
 ## Security
 
