@@ -26,13 +26,14 @@ function positiveInteger(value, fallback) {
   return Math.max(1, Number(value));
 }
 
-function boardFilters({ org = '', search = '', status = 'all', pinned, page, pageSize }) {
+function boardFilters({ org = '', search = '', status = 'all', sort = 'recent', pinned, page, pageSize }) {
   if (typeof org !== 'string' || !/^[a-zA-Z0-9._-]{0,100}$/.test(org)) {
     throw new DashboardQueryError('Invalid organization');
   }
   if (typeof search !== 'string' || search.length > 256 || search.includes('\0')) {
     throw new DashboardQueryError('Invalid search');
   }
+  if (!['recent', 'name'].includes(sort)) throw new DashboardQueryError('Invalid repository order');
   if (status !== 'all' && !STATUSES.includes(status)) {
     throw new DashboardQueryError('Invalid status filter');
   }
@@ -54,7 +55,7 @@ function boardFilters({ org = '', search = '', status = 'all', pinned, page, pag
     const literal = new RegExp(escapeRegex(search), 'i');
     match.$or = [{ 'repository.fullName': literal }, { 'workflow.name': literal }];
   }
-  return { match, status, page, pageSize };
+  return { match, status, sort, page, pageSize };
 }
 
 // Restored backups may contain ISO strings instead of BSON dates. Missing or invalid
@@ -118,9 +119,15 @@ const compactRun = {
 };
 
 export async function getBoard(query) {
-  const { match, status, page, pageSize } = boardFilters(query);
+  const { match, status, sort, page, pageSize } = boardFilters(query);
   const selected = status === 'all' ? [] : [{ $match: { 'latest.status': status } }];
-  const repositories = [...selected, { $group: { _id: '$_id.repo' } }];
+  // Rank the whole filtered set, not just the current page. Metadata edits and
+  // historical backfills must not promote an old execution to the top.
+  const repositories = [
+    ...selected,
+    { $group: { _id: '$_id.repo', newestRun: { $max: '$latest.created' } } },
+  ];
+  const order = sort === 'name' ? { _id: 1 } : { newestRun: -1, _id: 1 };
   const [[summary], organizations] = await Promise.all([
     WorkflowRun.aggregate([
       ...workflows(match),
@@ -128,12 +135,7 @@ export async function getBoard(query) {
         $facet: {
           counts: [{ $group: { _id: '$latest.status', count: { $sum: 1 } } }],
           total: [...repositories, { $count: 'count' }],
-          page: [
-            ...repositories,
-            { $sort: { _id: 1 } },
-            { $skip: (page - 1) * pageSize },
-            { $limit: pageSize },
-          ],
+          page: [...repositories, { $sort: order }, { $skip: (page - 1) * pageSize }, { $limit: pageSize }],
         },
       },
     ]).allowDiskUse(true),

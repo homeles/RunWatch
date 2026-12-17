@@ -57,30 +57,20 @@ export const processWorkflowRun = async (payload) => {
       status: sanitizeLog(run.status)
     });
 
-    // Find existing run to preserve any existing labels and jobs if none provided
-    const existingRun = await WorkflowRun.findOne({ 'run.id': run.id });
-    if (existingRun) {
-      if (!workflowRunData.run.labels.length && existingRun.run.labels?.length) {
-        workflowRunData.run.labels = existingRun.run.labels;
-      }
-      // Preserve existing jobs — workflow_run events don't carry job data
-      if (existingRun.jobs?.length) {
-        workflowRunData.jobs = existingRun.jobs;
-      }
+    // Workflow events never contain jobs. Writing a previously read copy of the
+    // array here could undo a concurrent job completion. Leave it in MongoDB.
+    const { labels, ...fields } = workflowRunData.run;
+    const set = { repository: workflowRunData.repository, workflow: workflowRunData.workflow };
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined) set[`run.${key}`] = value;
     }
-
-    // Use findOneAndUpdate with upsert to either update existing or create new
-    const workflowRun = await WorkflowRun.findOneAndUpdate(
+    const update = { $set: set };
+    if (labels.length) update.$addToSet = { 'run.labels': { $each: labels } };
+    return await WorkflowRun.findOneAndUpdate(
       { 'run.id': run.id },
-      workflowRunData,
-      { 
-        new: true, // Return the updated document
-        upsert: true, // Create if it doesn't exist
-        runValidators: true // Run model validators
-      }
+      update,
+      { new: true, upsert: true, runValidators: true }
     );
-
-    return workflowRun;
   } catch (error) {
     console.error('Error processing workflow run:', error);
     throw error;
@@ -176,8 +166,6 @@ export const processWorkflowJobEvent = async (payload) => {
       };
     };
 
-    // Find and update the workflow run, if it exists
-    const existingRun = await WorkflowRun.findOne({ 'run.id': workflow_job.run_id });
     const jobLabels = workflow_job.labels || [];
 
     // Prepare the update data
@@ -198,10 +186,13 @@ export const processWorkflowJobEvent = async (payload) => {
       run: {
         id: workflow_job.run_id,
         number: workflow_job.run_number,
+        head_branch: workflow_job.head_branch || null,
+        event: null,
         created_at: workflow_job.created_at,
         updated_at: workflow_job.started_at || workflow_job.created_at,
-        status: workflow_job.status === 'in_progress' ? 'in_progress' : workflow_job.status,
-        conclusion: workflow_job.conclusion,
+        // A single job cannot establish the outcome of an entire workflow.
+        status: workflow_job.status === 'completed' ? 'in_progress' : workflow_job.status,
+        conclusion: null,
         url: transformGitHubUrl(workflow_job.run_url),
         labels: jobLabels // Set job labels
       }
@@ -230,57 +221,36 @@ export const processWorkflowJobEvent = async (payload) => {
       })) || []
     };
 
-    if (existingRun) {
-      // If the run exists, update the job and preserve existing labels
-      const jobIndex = existingRun.jobs?.findIndex(job => job.id === workflow_job.id) ?? -1;
-      const combinedLabels = Array.from(new Set([...existingRun.run.labels || [], ...jobLabels]));
-      
-      let jobsUpdate;
-      if (jobIndex === -1) {
-        // Add new job
-        jobsUpdate = { 
-          $push: { jobs: updatedJob },
-          $set: { 'run.labels': combinedLabels }
-        };
-      } else {
-        // Update existing job
-        jobsUpdate = { 
-          $set: { 
-            [`jobs.${jobIndex}`]: updatedJob,
-            'run.status': workflow_job.status === 'in_progress' ? 'in_progress' : existingRun.run.status,
-            'run.labels': combinedLabels
-          } 
-        };
-      }
+    const filter = { 'run.id': workflow_job.run_id };
+    const options = { new: true, runValidators: true };
+    const labels = { $addToSet: { 'run.labels': { $each: jobLabels } } };
+    const job = { id: updatedJob.id };
+    // GitHub can deliver completed before in_progress. Test status and job ID
+    // together at write time, not against a stale array index read earlier.
+    if (updatedJob.status !== 'completed') job.status = { $ne: 'completed' };
+    const replace = () => WorkflowRun.findOneAndUpdate(
+      { ...filter, jobs: { $elemMatch: job } },
+      { $set: { 'jobs.$': updatedJob }, ...labels },
+      options
+    );
+    const existing = await replace();
+    if (existing) return existing;
 
-      const workflowRun = await WorkflowRun.findOneAndUpdate(
-        { 'run.id': workflow_job.run_id },
-        jobsUpdate,
-        { new: true, runValidators: true }
-      );
-
-      return workflowRun;
-    } else {
-      // If the run doesn't exist, create a new one with the job.
-      // Note: workflow_job payloads lack run-level fields (head_branch, event, etc.),
-      // so we mark this as a partial record. The workflow_run event will fill in the rest.
-      workflowRunData.run.head_branch = workflow_job.head_branch || null;
-      workflowRunData.run.event = null; // Not available in workflow_job payload
-      workflowRunData.jobs = [updatedJob];
-      
-      const workflowRun = await WorkflowRun.findOneAndUpdate(
-        { 'run.id': workflow_job.run_id },
-        { $setOnInsert: workflowRunData },
-        { 
-          new: true,
-          upsert: true,
-          runValidators: true
-        }
-      );
-
-      return workflowRun;
-    }
-
+    // A job may arrive ahead of the first workflow_run event. Seed only the
+    // missing parent; never replace the real run state with job-level data.
+    const parent = await WorkflowRun.findOneAndUpdate(
+      filter,
+      { $setOnInsert: workflowRunData },
+      { ...options, upsert: true }
+    );
+    const added = await WorkflowRun.findOneAndUpdate(
+      { _id: parent._id, 'jobs.id': { $ne: updatedJob.id } },
+      { $push: { jobs: updatedJob }, ...labels },
+      options
+    );
+    // Another delivery may have inserted the job first. Retry the guarded
+    // update; if it is already final, emit the stored version unchanged.
+    return added || await replace() || await WorkflowRun.findById(parent._id);
   } catch (error) {
     console.error('Error processing workflow job:', error);
     throw error;
@@ -341,25 +311,20 @@ export const syncWorkflowRun = async (runId) => {
     // Process the workflow run update with the new data
     const payload = {
       workflow_run: run,
-      repository: {
+      repository: run.repository || {
         id: workflowRun.repository.id,
         name: repo,
         full_name: `${owner}/${repo}`,
-        owner: {
-          login: owner
-        }
+        html_url: workflowRun.repository.url,
+        owner: { login: owner, html_url: workflowRun.repository.owner?.url }
       }
     };
 
     // Process the run update
     const updatedRun = await processWorkflowRun(payload);
 
-    // Update jobs if available
-    if (jobs.length > 0) {
-      await updateWorkflowJobs(runId, jobs);
-    }
-
-    return updatedRun;
+    // Send the reconciled document to the caller and connected clients.
+    return jobs.length ? await updateWorkflowJobs(runId, jobs) : updatedRun;
   } catch (error) {
     console.error('Error syncing workflow run:', error);
     throw error;

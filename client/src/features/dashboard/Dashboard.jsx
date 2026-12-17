@@ -149,7 +149,7 @@ function RepoCard({ repo, showOrg, pinned, onPin, now, threshold }) {
 
 // Refetch the server's compact page after a burst rather than patching potentially
 // stale counts, sorting and membership independently in each WebSocket handler.
-function useBoardData({ page, pageSize, org, search, status, pinned }) {
+function useBoardData({ page, pageSize, org, search, status, sort, pinned }) {
   const [data, setData] = useState(null);
   const [metrics, setMetrics] = useState(null);
   const [error, setError] = useState('');
@@ -177,13 +177,13 @@ function useBoardData({ page, pageSize, org, search, status, pinned }) {
       document.removeEventListener('visibilitychange', visible);
     };
   }, []);
-  const criteria = JSON.stringify([page, pageSize, org, search, status, pinned]);
+  const criteria = JSON.stringify([page, pageSize, org, search, status, sort, pinned]);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     const timer = setTimeout(
       () => {
-        loadBoard({ page, pageSize, org, search, status, pinned }, signal)
+        loadBoard({ page, pageSize, org, search, status, sort, pinned }, signal)
           .then((result) => {
             if (signal.aborted) return;
             setData({ ...result, criteria });
@@ -200,7 +200,7 @@ function useBoardData({ page, pageSize, org, search, status, pinned }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [page, pageSize, org, search, status, pinned, revision, criteria, setOrganizations]);
+  }, [page, pageSize, org, search, status, sort, pinned, revision, criteria, setOrganizations]);
   useEffect(() => {
     let active = true;
     apiService
@@ -228,6 +228,7 @@ export default function Dashboard() {
   const [params, setParams] = useSearchParams();
   const search = (params.get('q') || '').slice(0, 100);
   const page = Math.max(1, Math.min(1000000, parseInt(params.get('page'), 10) || 1));
+  const sort = params.get('sort') === 'name' ? 'name' : 'recent';
   const status = validStatus(params.get('status')) ? params.get('status') : 'all';
   const [pageSize, setSize] = useState(() => {
     const n = Number(readPreference('dashboardPageSize', 12));
@@ -252,6 +253,7 @@ export default function Dashboard() {
     org,
     search,
     status,
+    sort,
     pinned: pinnedOnly ? pins.join(',') : undefined,
   });
   const emptyPins = pinnedOnly && !pins.length;
@@ -388,6 +390,18 @@ export default function Dashboard() {
                     {statuses[k][0]}
                   </option>
                 ))}
+            </select>
+          </label>
+          <label>
+            Repository order
+            <select
+              className="ctrl"
+              aria-label="Repository order"
+              value={sort}
+              onChange={(e) => change({ sort: e.target.value === 'name' ? 'name' : null })}
+            >
+              <option value="recent">Newest run first</option>
+              <option value="name">Name A–Z</option>
             </select>
           </label>
           <label>

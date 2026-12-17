@@ -11,7 +11,7 @@ const items = [
 ];
 const params = { page: 1, pageSize: 1, org: '', status: 'all', search: '' };
 test('one row per workflow, newest ten only, and filter on the latest result', () => {
-  const page = groupDemoRuns(items, params);
+  const page = groupDemoRuns(items, { ...params, sort: 'name' });
   expect(page.counts).toEqual({ all: 2, success: 1, failure: 1 });
   expect(page.pagination.totalPages).toBe(2);
   expect(page.repositories[0].workflows[0].runs.map((x) => x.run.id)).toEqual([
@@ -34,4 +34,10 @@ test('job totals are org-scoped and never count empty records', () => {
   expect(jobTotals(data, '')).toEqual({ running: 7, queued: 3 });
   expect(jobTotals(data, 'beta')).toEqual({ running: 0, queued: 2 });
   expect(jobTotals(null, 'beta')).toBeNull();
+});
+
+test('a new run in the last alphabetical repo reaches page one even when the page holds one card', () => {
+  expect(groupDemoRuns(items, params).repositories[0].fullName).toBe('beta/api');
+  expect(groupDemoRuns(items, { ...params, page: 2 }).repositories[0].fullName).toBe('acme/ui');
+  expect(groupDemoRuns(items, { ...params, sort: 'name' }).repositories[0].fullName).toBe('acme/ui');
 });

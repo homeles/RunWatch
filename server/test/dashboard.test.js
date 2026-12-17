@@ -39,6 +39,7 @@ test('rejects invalid or structured filters before querying Mongo', async (t) =>
     { search: { value: 'name' } },
     { search: 'a'.repeat(257) },
     { status: 'completed' },
+    { sort: 'unsupported' },
     { status: ['success'] },
     { pinned: ['a/b'] },
     { pinned: 'a/b,not-a-path' },
@@ -138,9 +139,17 @@ test('board scopes before grouping, counts workflows before status, and pages so
   assert.deepEqual(group.latest.$top.output.status.$let.vars.key.$ifNull, ['$run.conclusion', '$run.status']);
   const { counts: countStages, total, page: pageStages } = summary.at(-1).$facet;
   assert.deepEqual(countStages, [{ $group: { _id: '$latest.status', count: { $sum: 1 } } }]);
-  const filteredRepos = [{ $match: { 'latest.status': 'failure' } }, { $group: { _id: '$_id.repo' } }];
+  const filteredRepos = [
+    { $match: { 'latest.status': 'failure' } },
+    { $group: { _id: '$_id.repo', newestRun: { $max: '$latest.created' } } },
+  ];
   assert.deepEqual(total, [...filteredRepos, { $count: 'count' }]);
-  assert.deepEqual(pageStages, [...filteredRepos, { $sort: { _id: 1 } }, { $skip: 2 }, { $limit: 2 }]);
+  assert.deepEqual(pageStages, [
+    ...filteredRepos,
+    { $sort: { newestRun: -1, _id: 1 } },
+    { $skip: 2 },
+    { $limit: 2 },
+  ]);
 
   assert.deepEqual(page[0].$match, { 'repository.fullName': { $in: ['org/x'] }, $or: scope.$or });
   const groupIndex = page.findIndex((stage) => stage.$group);

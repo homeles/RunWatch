@@ -3,7 +3,7 @@ import apiService from '../../api/apiService';
 
 // GitHub Pages uses an in-memory provider (no backend, and its pages contain runs,
 // not repositories). Keep its navigation and filters in sync with /api/board.
-export function groupDemoRuns(items, { page, pageSize, org, search, status, pinned }) {
+export function groupDemoRuns(items, { page, pageSize, org, search, status, sort, pinned }) {
   const byRepo = new Map();
   const allowed = pinned === undefined ? null : new Set(pinned.split(','));
   const logins = new Set();
@@ -32,8 +32,13 @@ export function groupDemoRuns(items, { page, pageSize, org, search, status, pinn
       counts[key] = (counts[key] || 0) + 1;
       if (status === 'all' || key === status) workflows.push({ name, runs: runs.slice(0, 10) });
     }
+    workflows.sort((a, b) => Date.parse(b.runs[0].run.created_at) - Date.parse(a.runs[0].run.created_at));
     if (workflows.length) repositories.push({ fullName, workflows });
   }
+  const newest = (repo) => Date.parse(repo.workflows[0].runs[0].run.created_at);
+  repositories.sort(
+    (a, b) => (sort === 'name' ? 0 : newest(b) - newest(a)) || a.fullName.localeCompare(b.fullName)
+  );
   const total = repositories.length;
   const start = (page - 1) * pageSize;
   return {
