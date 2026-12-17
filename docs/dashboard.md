@@ -101,7 +101,7 @@ The counter turns amber at 25% remaining and red at 10%. A stale reading is the 
 
 RunWatch reads the rate-limit headers on GitHub responses and sends changes to the browser over Socket.IO. Visible tabs also refresh a shared snapshot every minute. The server checks `GET /rate_limit` only when it lacks a recent reading.
 
-The counter tracks the installation's REST core requests, including calls outside this RunWatch instance. It excludes GraphQL, search, secondary limits, and the optional enterprise credential. The demo hides the counter.
+The counter tracks the installation's REST core requests, including calls outside this RunWatch instance. It excludes GraphQL, search, secondary limits, and the optional enterprise credential. The [public demo](https://homeles.github.io/RunWatch/) shows simulated API usage and reset times. It does not connect to a GitHub App.
 
 ## Compare repositories and export a report
 
