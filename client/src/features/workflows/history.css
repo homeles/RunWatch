@@ -1,0 +1,112 @@
+.history .hist-top {
+  height: auto;
+  min-height: 243px;
+}
+.history .durations .ph {
+  min-height: 64px;
+  height: auto;
+  padding-block: 12px;
+  flex-wrap: wrap;
+}
+.history .durations .legend {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+.history .durations .no-times {
+  padding: var(--pad);
+}
+.history .durbars .xlab {
+  max-width: 76px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.history .durbars .mid-line {
+  pointer-events: none;
+}
+.history .durbars .piece {
+  min-height: 2px;
+  max-width: 40px;
+}
+.history .durbars .col:hover .piece,
+.history .durbars .col:focus-visible .piece {
+  opacity: 1;
+}
+.history .recurring .signal-label {
+  color: var(--color);
+}
+.history .recurring h2 {
+  min-width: 0;
+}
+.history .table-scroll .hist-list {
+  min-width: 850px;
+}
+.history .hist-list .tc:nth-child(4) {
+  display: flex;
+}
+.history .hist-list .tc:nth-child(3),
+.history .hist-list .tc:nth-child(4) {
+  padding-right: 10px;
+}
+.history .hist-list .tds:nth-child(2) {
+  box-shadow: none;
+  background: transparent;
+}
+.history .hist-list .tds.is-latest {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.history .hist-list .tds.is-latest,
+.history .hist-list .tds:hover {
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+.history .elapsed-time {
+  min-width: max-content;
+}
+.history .run-toggle {
+  margin-left: -8px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-content: center;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.history .run-toggle:hover,
+.history .run-toggle[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--accent);
+}
+.history .run-actions {
+  display: block;
+  background: var(--layer);
+  border-bottom: 1px solid var(--line);
+}
+.history .run-actions td {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px var(--pad);
+}
+.history .run-actions .ctrl {
+  height: 34px;
+  font-size: 13px;
+}
+.history .run-actions .delete-run {
+  color: var(--error);
+}
+@media (max-width: 1199px) {
+  .history .hist-list {
+    --cols: minmax(72px, 10fr) minmax(142px, 15fr) 13fr 14fr minmax(88px, 12fr) minmax(120px, 18fr)
+      minmax(110px, 16fr) 22px;
+  }
+}
+@media (max-width: 760px) {
+  .history .durbars .col:not(:first-child):not(:last-child) .xlab {
+    display: none;
+  }
+  .history .hist-table .ph h2 {
+    width: 100%;
+  }
+  .history .hist-table .ph .space {
+    display: none;
+  }
+}

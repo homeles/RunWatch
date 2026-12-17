@@ -2,7 +2,8 @@ import express from 'express';
 import * as workflowController from '../controllers/workflowController.js';
 import * as runnerController from '../controllers/runnerController.js';
 import { syncGitHubData, getAvailableOrganizations, getSyncHistory } from '../services/syncService.js';
-import { validateGitHubConfig } from '../utils/githubAuth.js';
+import { getGitHubClient, validateGitHubConfig } from '../utils/githubAuth.js';
+import { githubQuota } from '../services/githubQuota.js';
 import SyncHistory from '../models/SyncHistory.js';
 const router = express.Router();
 
@@ -15,6 +16,9 @@ router.get('/health', (req, res) => {
 router.get('/ngrok-verify', (req, res) => {
   res.status(200).json({ message: 'Ngrok verification successful', timestamp: new Date().toISOString() });
 });
+
+// Repository pages with per-workflow status counts and compact histories
+router.get('/board', workflowController.getWorkflowBoard);
 
 // Get all workflow runs
 router.get('/workflow-runs', workflowController.getAllWorkflowRuns);
@@ -67,6 +71,17 @@ router.get('/runners/status', runnerController.checkRunnersStatus);
 router.post('/runners/cache/invalidate', runnerController.invalidateCache);
 router.get('/runners', runnerController.listRunners);
 router.get('/runners/:runnerId', runnerController.getRunner);
+
+// Installation-specific REST core budgets, never a sum across organizations.
+router.get('/github/rate-limits', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const data = await githubQuota.snapshot(getGitHubClient);
+    res.json({ success: true, data });
+  } catch {
+    res.status(503).json({ success: false, message: 'GitHub App quotas are unavailable.' });
+  }
+});
 
 // Get available organizations
 router.get('/organizations', async (req, res) => {

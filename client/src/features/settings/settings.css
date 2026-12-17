@@ -1,0 +1,190 @@
+.settings .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.settings .field {
+  min-width: 0;
+}
+.settings .select {
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+.settings .select > svg {
+  position: absolute;
+  left: 14px;
+  pointer-events: none;
+}
+.settings .select > svg:last-child {
+  left: auto;
+  right: 14px;
+}
+.settings .select select.ctrl {
+  width: 100%;
+  min-width: 0;
+  display: block;
+  height: 100%;
+  appearance: none;
+  padding: 0 40px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.settings .select:focus-within {
+  border-color: var(--accent);
+}
+.settings .actionline,
+.settings .dbactions {
+  flex-wrap: wrap;
+}
+.settings .dbrow {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.settings .db-notice {
+  display: flex;
+  gap: 10px;
+  margin: 14px var(--pad) 0;
+  align-items: flex-start;
+}
+.settings .db-notice > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.settings .db-card .kv > div {
+  gap: 12px;
+}
+.settings .db-card .kv > div > b {
+  overflow-wrap: anywhere;
+}
+.settings .table-scroll .sync-list {
+  min-width: 960px;
+  --cols: 21% 14% 13% 10% 14% 10% 1fr 76px;
+}
+.settings .sync-list .tc:nth-child(4) {
+  display: flex;
+}
+.settings .sync-list .tc {
+  padding-right: 9px;
+}
+.settings .sync-list .tc:last-child {
+  padding-right: 0;
+}
+.settings .sync-list .tc > .link {
+  gap: 4px;
+}
+.settings .sync-list .tc > .ellip {
+  min-width: 0;
+}
+.settings .settings-dialog {
+  position: fixed;
+  margin: auto;
+  inset: 0;
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  width: min(540px, 92vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.settings .settings-dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+.settings .settings-dialog .ph {
+  border-bottom: 1px solid var(--line);
+}
+.settings .settings-content {
+  display: grid;
+  gap: 16px;
+  padding: var(--pad);
+}
+.settings .settings-content .kv {
+  padding: 0;
+}
+.settings .settings-content .kv > div {
+  height: auto;
+  min-height: 42px;
+  padding-block: 6px;
+  gap: 12px;
+}
+.settings .settings-content .kv > div > span {
+  flex: none;
+}
+.settings .settings-content .kv b {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.settings .settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px var(--pad);
+  border-top: 1px solid var(--line);
+}
+.settings .sync-activity {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.settings .sync-activity,
+.settings .error-note {
+  overflow-wrap: anywhere;
+}
+.settings .sync-results details {
+  color: var(--queue);
+  margin-top: 12px;
+}
+.settings .sync-results summary {
+  cursor: pointer;
+}
+.settings .sync-results ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  max-height: 16rem;
+  overflow: auto;
+}
+.settings .sync-progress progress {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin: 6px 0;
+  accent-color: var(--accent);
+}
+.settings .sync-live {
+  color: var(--accent);
+}
+.settings .sync-paused {
+  color: var(--queue);
+}
+.settings .sync-failed {
+  color: var(--error);
+}
+@media (max-width: 1199px) {
+  .settings .table-scroll .sync-list {
+    --cols: 19% 14% 13% 9% 14% 10% 1fr 69px;
+  }
+}
+@media (max-width: 580px) {
+  .settings .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings .sync-card .ph .good {
+    flex-basis: 100%;
+  }
+  .settings .actionline {
+    gap: 10px;
+  }
+  .settings .actionline .space {
+    display: none;
+  }
+  .settings .actionline {
+    justify-content: space-between;
+  }
+  .settings .sync-card .warning {
+    padding: 12px;
+    gap: 9px;
+  }
+}

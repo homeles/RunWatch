@@ -1,495 +1,331 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Line } from 'react-chartjs-2';
-import { formatDuration } from '../../common/utils/statusHelpers';
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import apiService from '../../api/apiService';
-import { setupSocketListeners } from '../../api/socketService';
+import {
+  Crumbs,
+  DailyBars,
+  HistoryStrip,
+  Icon,
+  Legend,
+  Pager,
+  PageState,
+  StatusBadge,
+  StatusIcon,
+} from '../../common/components/Watch';
+import { formatMs, githubRepoUrl, historyPath, percent, runPath, shortDate } from '../../common/utils/runs';
+import { FilterButton, StatusFilter, SummaryTag, useTableQuery } from './RunFilters';
+import { filterWorkflows, outcomes, pageOf, runMetrics, workflowRows } from './repositoryData';
+import useRepositoryRuns from './useRepositoryRuns';
+import './repository.css';
 
-const RepositoryView = () => {
-  const { repoName } = useParams();
+const PAGE_SIZE = 10;
+
+function RunOutcomes({ items }) {
+  const { passed, failed, decided } = outcomes(items);
+  return (
+    <div className="splitrow repo-top">
+      <article className="pane repo-breakdown">
+        <div className="ph">
+          <h2>Run outcomes</h2>
+          <div className="space" />
+          <span className="quiet">All history</span>
+        </div>
+        <div className="outcome">
+          <div className="bigmetric" title="Passed ÷ (passed + failed)">
+            {percent(passed, decided)}
+            <span>pass rate</span>
+          </div>
+          <div className="widebar" aria-hidden="true">
+            {passed > 0 && <i className="S" style={{ flex: passed }} />}
+            {failed > 0 && <i className="F" style={{ flex: failed }} />}
+          </div>
+          <div className="totals">
+            <span>
+              <StatusIcon value="success" size={16} />
+              {passed} passed
+            </span>
+            <span>
+              <StatusIcon value="failure" size={16} />
+              {failed} failed
+            </span>
+            <div className="space" />
+            <b>
+              {items.length} {items.length === 1 ? 'run' : 'runs'}
+            </b>
+          </div>
+        </div>
+      </article>
+      <article className="pane repo-activity">
+        <div className="ph">
+          <h2>Daily runs</h2>
+          <span className="quiet">Last 30 days</span>
+          <div className="space" />
+          <Legend />
+        </div>
+        <DailyBars items={items} days={30} className="activity" />
+      </article>
+    </div>
+  );
+}
+
+function WorkflowRow({ row, repoName }) {
   const navigate = useNavigate();
-  const [repository, setRepository] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { name, path, latest, failure, step, items, passed, decided } = row;
+  const target = name ? historyPath(repoName, name) : runPath(latest.run.id);
+  const label = name || 'Unnamed workflow';
+  const rate = decided ? passed / decided : null;
+  const tone = rate == null ? 'dim' : rate >= 0.8 ? 'S' : rate >= 0.5 ? 'Q' : 'F';
+  const average = useMemo(() => runMetrics(items).average, [items]);
+  return (
+    <tr
+      className="tr tds"
+      onClick={(event) => {
+        if (!event.target.closest('a,button')) navigate(target);
+      }}
+    >
+      <td className="tc">
+        <div className="wfcell">
+          <Link to={target} className="ellip" title={path ? `${label} · ${path}` : label}>
+            <b>{label}</b>
+          </Link>
+          {latest ? (
+            <small>
+              <Link className="mono" to={runPath(latest.run.id)}>
+                #{latest.run.number ?? latest.run.id}
+              </Link>
+              <Icon name="calendar" size={13} />
+              {shortDate(latest.run.created_at)}
+            </small>
+          ) : (
+            <small>No runs yet</small>
+          )}
+        </div>
+      </td>
+      <td className="tc">{latest ? <StatusBadge value={latest.run} /> : '—'}</td>
+      <td className="tc">
+        <HistoryStrip items={items} />
+      </td>
+      <td className="tc" title={`Average duration: ${formatMs(average)}`}>
+        {items.length}
+      </td>
+      <td className="tc">
+        <span className={tone} title={`${passed} of ${decided} passed`}>
+          {percent(passed, decided)}
+        </span>
+      </td>
+      <td className="tc">
+        {failure ? (
+          <Link
+            className="failtext ellip"
+            to={runPath(failure.run.id)}
+            title={`#${failure.run.number ?? failure.run.id} · ${step || 'No step recorded'}`}
+          >
+            {step || 'No step recorded'}
+          </Link>
+        ) : (
+          <span className="dim">—</span>
+        )}
+      </td>
+      <td className="tc">
+        <Icon name="right" />
+      </td>
+    </tr>
+  );
+}
+
+function Workflows({ rows, repoName }) {
+  const [{ query = '', status = '', sort = '', page: requested }, update] = useTableQuery();
+  const [open, setOpen] = useState(Boolean(query || status));
+  const filtered = filterWorkflows(rows, { query, status, sort });
+  const { page, visible } = pageOf(filtered, requested, PAGE_SIZE);
+  return (
+    <article className="pane wf-table">
+      <div className="ph">
+        <h2>Workflows</h2>
+        <div className="space" />
+        <label className="icon-select">
+          <Icon name="sort" size={16} />
+          <select
+            className="ctrl"
+            aria-label="Sort workflows"
+            value={sort}
+            onChange={(e) => update({ sort: e.target.value })}
+          >
+            <option value="">Last updated</option>
+            <option value="name">Name</option>
+            <option value="runs">Most runs</option>
+            <option value="failures">Most failures</option>
+            <option value="rate">Lowest pass rate</option>
+          </select>
+        </label>
+        <FilterButton
+          open={open}
+          toggle={() => setOpen(!open)}
+          count={[query, status].filter(Boolean).length}
+        />
+      </div>
+      {open && (
+        <div className="run-filters" id="table-filters">
+          <input
+            className="ctrl"
+            type="search"
+            value={query}
+            placeholder="Find a workflow or file"
+            aria-label="Find a workflow or file"
+            onChange={(e) => update({ query: e.target.value })}
+          />
+          <StatusFilter
+            runs={rows.map((row) => row.latest?.run)}
+            value={status}
+            label="Latest run status"
+            onChange={(status) => update({ status })}
+          />
+          <button className="link" onClick={() => update({ query: '', status: '' })}>
+            Clear filters
+          </button>
+        </div>
+      )}
+      {visible.length ? (
+        <div className="table-scroll">
+          <table className="tbl repos-list" aria-label="Workflows">
+            <thead>
+              <tr className="tr ths">
+                <th className="tc" scope="col">
+                  Workflow
+                </th>
+                <th className="tc" scope="col">
+                  Latest
+                </th>
+                <th className="tc" scope="col">
+                  Last 10 runs <Icon name="arrow" size={15} />
+                </th>
+                <th className="tc" scope="col">
+                  Runs
+                </th>
+                <th className="tc" scope="col">
+                  Pass rate
+                </th>
+                <th className="tc" scope="col">
+                  Latest failed step
+                </th>
+                <th className="tc" scope="col" aria-label="History" />
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((row) => (
+                <WorkflowRow key={row.name ?? ''} row={row} repoName={repoName} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <PageState empty="No workflows match these filters." />
+      )}
+      <Pager
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={filtered.length}
+        unit="workflows"
+        onChange={(page) => update({ page })}
+      />
+    </article>
+  );
+}
+
+function Repository({ repoName }) {
+  const [owner, repo] = repoName.split('/');
+  const { items, metadata, loading, error, refresh } = useRepositoryRuns(repoName);
+  const workflows = metadata?.repository?.workflows;
+  const rows = useMemo(() => workflowRows(items, workflows), [items, workflows]);
   const [syncing, setSyncing] = useState(false);
-  const [error, setError] = useState(null);
-  const [stats, setStats] = useState(null);
+  const [syncError, setSyncError] = useState('');
+  const [message, setMessage] = useState('');
+  const url = githubRepoUrl(repoName);
 
-  const calculateRepoStats = (runs) => {
-    if (!runs.length) return null;
-
-    const workflowStats = {};
-    let totalRuns = 0;
-    let successfulRuns = 0;
-    let failedRuns = 0;
-    let totalDuration = 0;
-    let durationCount = 0;
-
-    const allWorkflows = runs[0]?.repository?.workflows || [];
-    allWorkflows.forEach(workflow => {
-      workflowStats[workflow.name] = {
-        total: 0,
-        successful: 0,
-        failed: 0,
-        durations: [],
-        lastRun: null,
-        path: workflow.path,
-        state: workflow.state,
-        lastSyncedAt: workflow.lastSyncedAt
-      };
-    });
-
-    runs.forEach(run => {
-      const workflowName = run.workflow.name;
-      if (!workflowStats[workflowName]) {
-        workflowStats[workflowName] = {
-          total: 0,
-          successful: 0,
-          failed: 0,
-          durations: [],
-          lastRun: null,
-          path: run.workflow.path,
-          state: 'active'
-        };
-      }
-
-      const s = workflowStats[workflowName];
-
-      // Skip 'skipped' and 'cancelled' runs from stats — they aren't real failures
-      const conclusion = run.run.conclusion;
-      if (conclusion === 'skipped' || conclusion === 'cancelled') {
-        // Still track last run date but don't count in success/failure stats
-        if (!s.lastRun || new Date(run.run.created_at) > new Date(s.lastRun)) {
-          s.lastRun = run.run.created_at;
-        }
-        return;
-      }
-
-      s.total++;
-      totalRuns++;
-
-      if (conclusion === 'success') { s.successful++; successfulRuns++; }
-      if (conclusion === 'failure') { s.failed++; failedRuns++; }
-
-      const start = new Date(run.run.created_at);
-      const end = new Date(run.run.updated_at);
-      const duration = end - start;
-      if (duration > 0) {
-        s.durations.push(duration);
-        totalDuration += duration;
-        durationCount++;
-      }
-
-      if (!s.lastRun || new Date(run.run.created_at) > new Date(s.lastRun)) {
-        s.lastRun = run.run.created_at;
-      }
-    });
-
-    const last30Days = Array.from({ length: 30 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (29 - i));
-      return d.toISOString().split('T')[0];
-    });
-
-    const activityTrends = {
-      labels: last30Days.map(date => new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })),
-      datasets: [{
-        label: 'Total Runs',
-        data: last30Days.map(date => runs.filter(run => run.run.created_at.startsWith(date)).length),
-        borderColor: 'rgba(88, 166, 255, 1)',
-        backgroundColor: 'rgba(88, 166, 255, 0.1)',
-        tension: 0.4,
-        fill: true,
-      }]
-    };
-
-    const workflowComparison = {
-      labels: Object.keys(workflowStats),
-      datasets: [
-        {
-          label: 'Success Rate (%)',
-          data: Object.values(workflowStats).map(s =>
-            s.total ? (s.successful / s.total * 100).toFixed(1) : 0
-          ),
-          backgroundColor: 'rgba(35, 197, 98, 0.6)',
-          borderColor: 'rgba(35, 197, 98, 1)',
-          borderWidth: 1,
-        },
-        {
-          label: 'Average Duration (minutes)',
-          data: Object.values(workflowStats).map(s => {
-            const avg = s.durations.length
-              ? s.durations.reduce((a, c) => a + c, 0) / s.durations.length
-              : 0;
-            return (avg / (1000 * 60)).toFixed(1);
-          }),
-          backgroundColor: 'rgba(88, 166, 255, 0.6)',
-          borderColor: 'rgba(88, 166, 255, 1)',
-          borderWidth: 1,
-        },
-      ],
-    };
-
-    // Calculate p95 duration
-    const allDurations = [];
-    Object.values(workflowStats).forEach(s => {
-      allDurations.push(...s.durations);
-    });
-    allDurations.sort((a, b) => a - b);
-    const p95Duration = allDurations.length > 0
-      ? allDurations[Math.floor(allDurations.length * 0.95)]
-      : 0;
-
-    // Calculate failure trend (last 7d vs prior 7d)
-    const now = new Date();
-    const sevenDaysAgo = new Date(now - 7 * 24 * 60 * 60 * 1000);
-    const fourteenDaysAgo = new Date(now - 14 * 24 * 60 * 60 * 1000);
-    let recentFails = 0, recentTotal = 0, priorFails = 0, priorTotal = 0;
-    runs.forEach(run => {
-      const conclusion = run.run.conclusion;
-      if (conclusion === 'skipped' || conclusion === 'cancelled') return;
-      const created = new Date(run.run.created_at);
-      if (created >= sevenDaysAgo) {
-        recentTotal++;
-        if (conclusion === 'failure') recentFails++;
-      } else if (created >= fourteenDaysAgo) {
-        priorTotal++;
-        if (conclusion === 'failure') priorFails++;
-      }
-    });
-    const recentFailRate = recentTotal ? (recentFails / recentTotal * 100) : 0;
-    const priorFailRate = priorTotal ? (priorFails / priorTotal * 100) : 0;
-    // trend: 'improving' if failure rate dropped, 'worsening' if increased, 'stable' otherwise
-    const failureTrend = recentFailRate < priorFailRate - 5 ? 'improving'
-      : recentFailRate > priorFailRate + 5 ? 'worsening' : 'stable';
-
-    return {
-      totalRuns,
-      successfulRuns,
-      failedRuns,
-      avgDuration: durationCount ? totalDuration / durationCount : 0,
-      successRate: totalRuns ? (successfulRuns / totalRuns * 100) : 0,
-      p95Duration,
-      failureTrend,
-      recentFailRate,
-      workflowStats,
-      activityTrends,
-      workflowComparison,
-    };
-  };
-
-  const fetchRepositoryData = async () => {
+  async function sync() {
+    setSyncing(true);
+    setSyncError('');
+    setMessage('');
     try {
-      setLoading(true);
-      const response = await apiService.getRepoWorkflowRuns(decodeURIComponent(repoName));
-      const repoWorkflows = response.data;
-      if (repoWorkflows.length > 0) {
-        setRepository(repoWorkflows[0].repository);
-        setStats(calculateRepoStats(repoWorkflows));
-        setError(null);
-      } else {
-        setError('Repository not found');
-      }
-    } catch (err) {
-      setError('Failed to fetch repository data. Please try again later.');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchRepositoryData();
-    const cleanupListeners = setupSocketListeners({
-      onWorkflowUpdate: (updatedWorkflow) => {
-        if (updatedWorkflow.repository.fullName === decodeURIComponent(repoName)) {
-          fetchRepositoryData();
-        }
-      }
-    });
-    return () => { cleanupListeners(); };
-  }, [repoName]);
-
-  const handleSyncAll = async () => {
-    try {
-      setSyncing(true);
-      await apiService.syncWorkflowRuns(decodeURIComponent(repoName));
-      await fetchRepositoryData();
-      setError(null);
-    } catch (err) {
-      setError('Failed to sync workflow runs. Please try again later.');
-      console.error(err);
+      await apiService.syncWorkflowRuns(repoName);
+      await refresh();
+      setMessage('Repository sync complete.');
+    } catch {
+      setSyncError('Could not sync repository runs. Please try again.');
     } finally {
       setSyncing(false);
     }
-  };
-
-  const navigateToWorkflowHistory = (workflowName) => {
-    const encodedRepoName = encodeURIComponent(repoName);
-    const encodedWorkflowName = encodeURIComponent(workflowName);
-    navigate(`/workflow-history/${encodedRepoName}/${encodedWorkflowName}`);
-  };
-
-  const getWorkflowBorderColor = (successRate) => {
-    if (successRate >= 80) return 'bg-secondary';
-    if (successRate >= 50) return 'bg-tertiary';
-    return 'bg-error';
-  };
-
-  const getWorkflowSuccessColor = (successRate) => {
-    if (successRate >= 80) return 'text-secondary';
-    if (successRate >= 50) return 'text-tertiary';
-    return 'text-error';
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-[50vh]">
-        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
   }
-
-  if (error || !repository) {
-    return (
-      <div className="mt-8 text-center">
-        <p className="text-error">{error}</p>
-        <button
-          onClick={() => navigate('/')}
-          className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-xl text-sm hover:bg-primary/20"
-        >
-          <span className="material-symbols-outlined text-base">arrow_back</span>
-          Back to Dashboard
-        </button>
-      </div>
-    );
-  }
-
-  const chartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    interaction: { intersect: false, mode: 'index' },
-    plugins: { legend: { display: false } },
-    scales: {
-      y: { beginAtZero: true, grid: { color: 'rgba(240,246,252,0.1)' }, ticks: { color: '#8B949E' } },
-      x: { grid: { color: 'rgba(240,246,252,0.1)' }, ticks: { color: '#8B949E', maxTicksLimit: 10 } }
-    }
-  };
-
-  const [orgName, repoShortName] = repository.fullName.includes('/')
-    ? repository.fullName.split('/', 2)
-    : ['', repository.fullName];
-
-  // Derived stats for Workflow Stats panel
-  const successRatePct = stats.successRate.toFixed(1);
-  const p95Formatted = formatDuration(stats.p95Duration);
-  const failureTrendLabel = stats.failureTrend === 'improving' ? '↓ Improving'
-    : stats.failureTrend === 'worsening' ? '↑ Worsening' : '→ Stable';
-  const failureTrendColor = stats.failureTrend === 'improving' ? 'text-secondary'
-    : stats.failureTrend === 'worsening' ? 'text-error' : 'text-outline';
 
   return (
-    <div className="pb-12">
-      {/* Breadcrumb & Header */}
-      <header className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
-        <div className="space-y-2">
-          <nav className="flex items-center gap-2 text-outline font-medium uppercase text-[0.7rem] tracking-widest">
-            <button
-              className="cursor-pointer hover:text-on-surface transition-colors"
-              onClick={() => navigate('/')}
-            >
-              Dashboard
-            </button>
-            <span className="material-symbols-outlined text-sm">chevron_right</span>
-            <button
-              className="cursor-pointer hover:text-on-surface transition-colors"
-              onClick={() => navigate(`/?org=${encodeURIComponent(orgName)}`)}
-            >
-              {orgName}
-            </button>
-            <span className="material-symbols-outlined text-sm">chevron_right</span>
-            <span className="text-on-surface">{repoShortName}</span>
-          </nav>
-          <div className="flex items-center gap-4">
-            <h1 className="text-3xl font-bold tracking-tight text-on-surface">{repoShortName || repository.fullName}</h1>
-            <span className="bg-secondary-container/20 text-secondary border border-secondary/20 px-2 py-0.5 rounded text-[0.65rem] font-bold uppercase tracking-widest">
-              Active
+    <div className="app repository">
+      <Crumbs
+        items={[
+          { text: 'Workflows', to: '/' },
+          { text: owner, to: `/?org=${encodeURIComponent(owner)}` },
+          { text: 'Repository' },
+        ]}
+      />
+      <div className="titlebar">
+        <div className="heading">
+          <h1 className="ellip" title={repoName}>
+            {repo || owner}
+          </h1>
+          {rows.length > 0 && (
+            <SummaryTag
+              label={`${rows.length} ${rows.length === 1 ? 'workflow' : 'workflows'}`}
+              items={items}
+            />
+          )}
+        </div>
+        <div className="tools">
+          <button className="ctrl" onClick={sync} disabled={syncing || loading}>
+            <Icon name="refresh" size={16} />
+            {syncing ? 'Syncing…' : 'Sync runs'}
+          </button>
+          <a className="ctrl accent" href={url} target="_blank" rel="noreferrer">
+            <Icon name="open" size={16} />
+            View repository
+          </a>
+        </div>
+      </div>
+      {syncError && (
+        <div className="error-note" role="alert">
+          {syncError}
+        </div>
+      )}
+      {message && (
+        <div className="notice" role="status">
+          {message}
+        </div>
+      )}
+      <PageState
+        loading={loading && !rows.length}
+        error={error}
+        retry={refresh}
+        empty={rows.length ? '' : 'No workflow runs stored for this repository.'}
+      />
+      {rows.length > 0 && (
+        <>
+          <RunOutcomes items={items} />
+          <Workflows rows={rows} repoName={repoName} />
+          <footer>
+            <span>
+              <Icon name="history" size={16} />
+              Oldest to newest. The outline marks the latest run.
             </span>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleSyncAll}
-            disabled={syncing}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-surface-container-high text-on-surface hover:bg-surface-bright transition-all text-sm font-medium border border-outline-variant/10 disabled:opacity-50"
-          >
-            <span className="material-symbols-outlined text-sm">sync</span>
-            {syncing ? 'Syncing...' : 'Sync All'}
-          </button>
-          <button
-            onClick={() => window.open(repository.url, '_blank', 'noopener,noreferrer')}
-            className="px-5 py-2 rounded-lg font-bold text-sm text-on-primary-fixed shadow-lg active:scale-95 transition-all"
-            style={{ background: 'linear-gradient(135deg, #a2c9ff 0%, #58a6ff 100%)' }}
-          >
-            View Repository
-          </button>
-        </div>
-      </header>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-        <div className="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-          <p className="text-outline text-xs font-bold uppercase tracking-widest mb-2">Total Runs</p>
-          <div className="flex items-baseline gap-2">
-            <span className="text-4xl font-extrabold tracking-tighter text-on-surface">{stats.totalRuns}</span>
-          </div>
-        </div>
-
-        <div className="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-          <p className="text-outline text-xs font-bold uppercase tracking-widest mb-2">Success Rate</p>
-          <div className="flex items-baseline gap-2">
-            <span className="text-4xl font-extrabold tracking-tighter text-secondary">{successRatePct}%</span>
-            <div className="flex-1 h-1 bg-surface-container-highest rounded-full overflow-hidden ml-4">
-              <div className="bg-secondary h-full" style={{ width: `${successRatePct}%` }} />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-          <p className="text-outline text-xs font-bold uppercase tracking-widest mb-2">Failed Runs</p>
-          <div className="flex items-baseline gap-2">
-            <span className="text-4xl font-extrabold tracking-tighter text-error">{stats.failedRuns}</span>
-          </div>
-        </div>
-
-        <div className="bg-surface-container-low p-6 rounded-xl border border-outline-variant/5">
-          <p className="text-outline text-xs font-bold uppercase tracking-widest mb-2">Avg. Duration</p>
-          <div className="flex items-baseline gap-2">
-            <span className="text-4xl font-extrabold tracking-tighter text-on-surface">{formatDuration(stats.avgDuration)}</span>
-            <span className="material-symbols-outlined text-primary text-lg">timer</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 mb-12">
-        {/* Activity Trend - spans 3 cols */}
-        <div className="lg:col-span-3 bg-surface-container p-8 rounded-xl">
-          <div className="flex justify-between items-center mb-6">
-            <div>
-              <h3 className="text-lg font-bold text-on-surface">30-Day Activity Trends</h3>
-              <p className="text-sm text-outline">Frequency of CI/CD executions and build density</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-primary inline-block" />
-              <span className="text-[0.65rem] font-bold uppercase text-outline">Runs / Day</span>
-            </div>
-          </div>
-          <div className="h-48">
-            <Line data={stats.activityTrends} options={chartOptions} />
-          </div>
-        </div>
-
-        {/* Workflow Stats */}
-        <div className="bg-surface-container p-8 rounded-xl">
-          <h3 className="text-sm font-bold text-on-surface mb-6 uppercase tracking-widest">Workflow Stats</h3>
-          <div className="space-y-6">
-            <div>
-              <div className="flex justify-between text-[0.65rem] font-bold text-outline mb-2 uppercase">
-                <span>Success Rate</span>
-                <span className="text-secondary">{successRatePct}%</span>
-              </div>
-              <div className="h-2 bg-surface-container-highest rounded-full overflow-hidden">
-                <div className="bg-secondary h-full" style={{ width: `${successRatePct}%` }} />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-[0.65rem] font-bold text-outline mb-2 uppercase">
-                <span>Failure Trend (7d)</span>
-                <span className={failureTrendColor}>{failureTrendLabel}</span>
-              </div>
-              <div className="h-2 bg-surface-container-highest rounded-full overflow-hidden">
-                <div className={`h-full ${stats.failureTrend === 'worsening' ? 'bg-error' : stats.failureTrend === 'improving' ? 'bg-secondary' : 'bg-primary'}`} style={{ width: `${Math.min(stats.recentFailRate, 100)}%` }} />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-[0.65rem] font-bold text-outline mb-2 uppercase">
-                <span>p95 Duration</span>
-                <span className="text-tertiary">{p95Formatted}</span>
-              </div>
-              <div className="h-2 bg-surface-container-highest rounded-full overflow-hidden">
-                <div className="bg-tertiary h-full" style={{ width: `${Math.min((stats.p95Duration / (1000 * 60 * 10)) * 100, 100)}%` }} />
-              </div>
-            </div>
-          </div>
-          <div className="mt-8 pt-6 border-t border-outline-variant/10">
-            <p className="text-[0.65rem] text-outline leading-relaxed italic">
-              "{successRatePct}% success rate across {Object.keys(stats.workflowStats).length} workflows. p95 duration is {p95Formatted}. Failure trend: {failureTrendLabel.toLowerCase()}."
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Workflow List */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold text-on-surface">Active Workflows</h2>
-          <div className="flex gap-4 items-center">
-            <span className="text-xs text-outline font-medium">{Object.keys(stats.workflowStats).length} Results</span>
-          </div>
-        </div>
-        <div className="space-y-2">
-          {Object.entries(stats.workflowStats).map(([name, workflowStat]) => {
-            const wfSuccessRate = workflowStat.total
-              ? (workflowStat.successful / workflowStat.total * 100)
-              : 0;
-            const avgDur = workflowStat.durations.length
-              ? workflowStat.durations.reduce((a, c) => a + c, 0) / workflowStat.durations.length
-              : 0;
-            const borderColor = getWorkflowBorderColor(wfSuccessRate);
-            const successColor = getWorkflowSuccessColor(wfSuccessRate);
-            const filePath = workflowStat.path
-              ? workflowStat.path.split('/').pop()
-              : name;
-
-            return (
-              <div
-                key={name}
-                className="flex items-center gap-6 bg-surface-container-low hover:bg-surface-container transition-all px-6 py-4 rounded-lg group"
-              >
-                <div className={`w-1 h-8 ${borderColor} rounded-full flex-shrink-0`} />
-                <div className="flex-1 min-w-0">
-                  <h4
-                    onClick={() => navigateToWorkflowHistory(name)}
-                    className="text-on-surface font-semibold text-sm group-hover:text-primary transition-colors cursor-pointer"
-                  >
-                    {name}
-                  </h4>
-                  <p className="text-outline text-xs mt-0.5">{filePath}</p>
-                </div>
-                <div className="flex flex-col items-end min-w-[100px]">
-                  <span className={`${successColor} text-xs font-bold`}>
-                    {wfSuccessRate.toFixed(1)}%
-                  </span>
-                  <span className="text-outline-variant text-[0.65rem] uppercase">Success</span>
-                </div>
-                <div className="flex flex-col items-end min-w-[80px]">
-                  <span className="text-on-surface text-xs font-bold">{workflowStat.total}</span>
-                  <span className="text-outline-variant text-[0.65rem] uppercase">Runs</span>
-                </div>
-                <div className="flex flex-col items-end min-w-[80px]">
-                  <span className="text-on-surface text-xs font-bold">{formatDuration(avgDur)}</span>
-                  <span className="text-outline-variant text-[0.65rem] uppercase">Dur</span>
-                </div>
-                <button className="p-2 text-outline hover:text-on-surface transition-colors flex-shrink-0">
-                  <span className="material-symbols-outlined">more_vert</span>
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+            <div className="space" />
+            <a className="link" href={url} target="_blank" rel="noreferrer">
+              Repository on GitHub <Icon name="open" size={15} />
+            </a>
+          </footer>
+        </>
+      )}
     </div>
   );
-};
+}
 
-export default RepositoryView;
+export default function RepositoryView() {
+  const { repoName } = useParams();
+  return <Repository key={repoName} repoName={repoName} />;
+}
