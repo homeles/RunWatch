@@ -158,7 +158,7 @@ curl -fsS -H "Authorization: Bearer $ADMIN_API_TOKEN" \
 
 ## Development
 
-Use Node.js 22 or newer, preferably Node.js 24 LTS. For a native server, set `NODE_ENV=development` and `PORT=5001` in the root `.env`. Set `MONGODB_URI` to a database reachable from the host. The Compose hostname `mongodb` is internal to the Compose network. The server does not expand variable references in `.env`.
+Use Node.js 24 LTS (24.15 or newer) for development. The client tools also support Node.js 22.22.2 or newer on the 22.x line and Node.js 26+. For a native server, set `NODE_ENV=development` and `PORT=5001` in the root `.env`. Set `MONGODB_URI` to a database reachable from the host. The Compose hostname `mongodb` is internal to the Compose network. The server does not expand variable references in `.env`.
 
 In one terminal, start the server:
 
@@ -172,11 +172,11 @@ In another terminal, start the client:
 
 ```bash
 cd client
-npm ci --legacy-peer-deps
-REACT_APP_API_URL=http://localhost:5001/api REACT_APP_WEBSOCKET_URL=ws://localhost:5001 npm start
+npm ci --include=dev
+npm run dev
 ```
 
-Open [the development client](http://localhost:3000). See the [client guide](client/README.md) for routes and checks. Run `npm test` in `server/` for the server tests.
+Open [the development client](http://localhost:3000). Vite proxies `/api` and `/socket.io` to the server on port 5001. See the [client guide](client/README.md) for routes and checks. Run `npm test` in `server/` for the server tests.
 
 ## License
 

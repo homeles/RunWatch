@@ -1,10 +1,10 @@
 import { renderHook } from '@testing-library/react';
 import { socket } from '../../api/socketService';
 import { useRunEvents } from './useRunEvents';
-jest.mock('../../api/socketService', () => ({ socket: { on: jest.fn(), off: jest.fn() } }));
+vi.mock('../../api/socketService', () => ({ socket: { on: vi.fn(), off: vi.fn() } }));
 test('job, run, bulk, delete and reconnect subscriptions use the current callback and clean up only their handlers', () => {
-  const first = jest.fn(),
-    next = jest.fn();
+  const first = vi.fn(),
+    next = vi.fn();
   const { rerender, unmount } = renderHook((cb) => useRunEvents(cb), { initialProps: first });
   const handlers = Object.fromEntries(socket.on.mock.calls);
   expect(Object.keys(handlers)).toEqual(

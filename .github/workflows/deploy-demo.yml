@@ -36,8 +36,16 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git fetch origin main
+          # One-time CRA transition. Only retire the known demo webpack alias file;
+          # an edited copy must still stop the merge for review. Vite now owns the aliases.
+          if [[ -f client/craco.config.js && "$(git hash-object client/craco.config.js)" == b42316d4a2dcc84409d1df2516ef9a1670434be1 ]] &&
+             git cat-file -e origin/main:client/vite.config.mjs; then
+            git rm client/craco.config.js
+            sed -i "/^jest\.mock('\.\/apiService', () => ({}));$/d" client/src/api/mockApiService.test.js
+            git add client/src/api/mockApiService.test.js
+            git commit -m 'build(demo): retire the webpack service aliases and obsolete Jest mock'
+          fi
           git merge origin/main --no-edit -X ours
-          git push origin demo
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
@@ -48,21 +56,35 @@ jobs:
 
       - name: Install dependencies
         working-directory: client
-        run: npm ci --legacy-peer-deps
+        run: npm ci --include=dev
 
       - name: Build demo
         working-directory: client
         env:
           REACT_APP_DEMO_MODE: 'true'
           PUBLIC_URL: '/RunWatch'
-          CI: 'false'
         run: npm run build
+
+      - name: Verify sample services and project paths
+        working-directory: client
+        run: |
+          grep -Fq '/RunWatch/assets/' dist/index.html
+          grep -Fq '/RunWatch/runtime-config.js' dist/index.html
+          grep -Fq 'acme-cloud' dist/assets/*.js
+          if grep -lE '/socket\.io|localhost/api|/github/rate-limits' dist/assets/*.js; then
+            echo '::error::The Pages bundle contains a real API or socket client'
+            exit 1
+          fi
+
+      - name: Save the tested demo merge
+        if: github.ref == 'refs/heads/main'
+        run: git push origin demo
 
       - name: Upload Pages artifact
         id: upload
         uses: actions/upload-pages-artifact@v5
         with:
-          path: client/build
+          path: client/dist
 
   deploy:
     name: Deploy demo

@@ -5,16 +5,13 @@ import apiService from '../../api/apiService';
 import { OrgProvider } from '../../common/context/OrgContext';
 import RunnersView from './RunnersView';
 
-// Jest 27 cannot resolve the react-router/dom subpath re-exported by react-router-dom v7.
-jest.mock('react-router-dom', () => {
-  global.TextEncoder = require('util').TextEncoder;
-  return jest.requireActual('react-router');
-});
-jest.mock('../../api/apiService', () => ({
-  getOrganizations: jest.fn(),
-  getRunnersStatus: jest.fn(),
-  getRunners: jest.fn(),
-  invalidateRunnerCache: jest.fn(),
+vi.mock('../../api/apiService', () => ({
+  default: {
+    getOrganizations: vi.fn(),
+    getRunnersStatus: vi.fn(),
+    getRunners: vi.fn(),
+    invalidateRunnerCache: vi.fn(),
+  },
 }));
 
 const group = {
