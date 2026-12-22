@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js",
+    "dev": "node --watch server.js",
     "test": "node --test"
   },
   "keywords": [],
@@ -24,11 +24,8 @@
     "express": "^4.22.3",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
-    "mongoose": "^8.24.11",
+    "mongoose": "^9.13.6",
     "raw-body": "^3.0.2",
     "socket.io": "^4.8.4"
-  },
-  "devDependencies": {
-    "nodemon": "^3.1.14"
   }
 }

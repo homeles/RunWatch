@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import WorkflowRun from '../src/models/WorkflowRun.js';
-import { processWorkflowJobEvent, processWorkflowRun } from '../src/services/workflowService.js';
+import { processWorkflowJobEvent, processWorkflowRun, updateWorkflowJobs } from '../src/services/workflowService.js';
 import { getBoard, calculateWorkflowStats } from '../src/services/dashboardService.js';
 
 if (process.env.RUNWATCH_TEST_DB !== 'disposable') {
@@ -106,8 +106,10 @@ try {
         conclusion: status === 'completed' ? 'success' : null,
       },
     });
-  await job(1, 'queued');
-  await job(1, 'completed');
+  const early = await job(1, 'queued');
+  assert.equal(early.jobs[0].status, 'queued');
+  const completed = await job(1, 'completed');
+  assert.equal(completed.jobs[0].conclusion, 'success');
   await run('in_progress');
   const late = await job(1, 'in_progress');
   assert.equal(late.jobs[0].status, 'completed');
@@ -130,6 +132,20 @@ try {
   });
   assert.equal(runFirst.run.status, 'queued');
   assert.equal(runFirst.jobs.length, 0);
+  // A sync must return the new job data, not the previous version of the document.
+  const synced = await updateWorkflowJobs(runId + 1, [{
+    id: 500, name: 'checks', status: 'completed', conclusion: 'failure',
+    steps: [{ number: 1, name: 'test', status: 'completed', conclusion: 'failure' }],
+  }]);
+  assert.equal(synced.jobs[0].steps[0].conclusion, 'failure');
+  assert.equal(synced._id.toString(), runFirst._id.toString());
+  const finished = await processWorkflowRun({
+    repository,
+    workflow_run: { id: runId + 1, name: 'Run first', status: 'completed', conclusion: 'failure' },
+  });
+  assert.equal(finished.run.conclusion, 'failure');
+  assert.equal(finished.jobs[0].id, 500);
+  assert.equal(finished._id.toString(), runFirst._id.toString());
   console.log('MongoDB: 11 parallel jobs preserved after late and duplicate webhook events.');
   console.log(
     'MongoDB: board history, job projection, latest status, pins, search, pagination and daily statistics passed.'

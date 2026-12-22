@@ -69,7 +69,7 @@ export const processWorkflowRun = async (payload) => {
     return await WorkflowRun.findOneAndUpdate(
       { 'run.id': run.id },
       update,
-      { new: true, upsert: true, runValidators: true }
+      { returnDocument: 'after', upsert: true, runValidators: true }
     );
   } catch (error) {
     console.error('Error processing workflow run:', error);
@@ -107,7 +107,7 @@ export const updateWorkflowJobs = async (runId, jobs) => {
       { 'run.id': runId },
       { $set: { jobs: jobsData } },
       { 
-        new: true,
+        returnDocument: 'after',
         runValidators: true
       }
     );
@@ -222,7 +222,7 @@ export const processWorkflowJobEvent = async (payload) => {
     };
 
     const filter = { 'run.id': workflow_job.run_id };
-    const options = { new: true, runValidators: true };
+    const options = { returnDocument: 'after', runValidators: true };
     const labels = { $addToSet: { 'run.labels': { $each: jobLabels } } };
     const job = { id: updatedJob.id };
     // GitHub can deliver completed before in_progress. Test status and job ID
@@ -385,7 +385,7 @@ export const syncRepositoryWorkflowRuns = async (repoPath) => {
       },
       { 
         upsert: true,
-        new: true
+        returnDocument: 'after'
       }
     );
 
