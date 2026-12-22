@@ -3,7 +3,6 @@ import { groupDemoRuns } from '../features/dashboard/board';
 import { prepareFleet } from '../features/runners/runnerFilters';
 import { failureSignal } from '../features/workflows/historyData';
 
-jest.mock('./apiService', () => ({}));
 
 test('guide example links the newest CI failure to step 4 across the entire repository history', async () => {
   const { data } = await api.getWorkflowRuns();
