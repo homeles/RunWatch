@@ -70,18 +70,16 @@ jobs:
           cache-dependency-path: client/package-lock.json
 
       - name: 📦 Install dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci --include=dev
 
       - name: 🔍 TypeScript type check
-        run: npx tsc --noEmit --pretty
-        continue-on-error: true
+        run: npm run typecheck
 
       - name: 🧹 Lint
-        run: npx eslint src/ --ext .js,.jsx,.ts,.tsx --format stylish --max-warnings 50
-        continue-on-error: true
+        run: npm run lint
 
       - name: 🏗️ Build
-        run: CI=false npm run build
+        run: npm run build
         env:
           REACT_APP_API_URL: http://localhost/api
           REACT_APP_WEBSOCKET_URL: ws://localhost
@@ -91,18 +89,18 @@ jobs:
           echo "### 📦 Client Bundle Size" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-          du -sh build/ 2>/dev/null || echo "No build output"
-          find build/static -name '*.js' -exec du -sh {} \; 2>/dev/null | sort -rh | head -10
-          find build/static -name '*.css' -exec du -sh {} \; 2>/dev/null | sort -rh | head -5
+          du -sh dist/ 2>/dev/null || echo "No build output"
+          find dist/assets -name '*.js' -exec du -sh {} \; 2>/dev/null | sort -rh | head -10
+          find dist/assets -name '*.css' -exec du -sh {} \; 2>/dev/null | sort -rh | head -5
           echo '```' >> $GITHUB_STEP_SUMMARY
           # Also write to summary
           {
             echo "| Asset | Size |"
             echo "|-------|------|"
-            find build/static -name '*.js' -exec du -sh {} \; 2>/dev/null | sort -rh | head -10 | while read size file; do
+            find dist/assets -name '*.js' -exec du -sh {} \; 2>/dev/null | sort -rh | head -10 | while read size file; do
               echo "| \`$(basename $file)\` | $size |"
             done
-            find build/static -name '*.css' -exec du -sh {} \; 2>/dev/null | sort -rh | head -5 | while read size file; do
+            find dist/assets -name '*.css' -exec du -sh {} \; 2>/dev/null | sort -rh | head -5 | while read size file; do
               echo "| \`$(basename $file)\` | $size |"
             done
           } >> $GITHUB_STEP_SUMMARY
@@ -111,7 +109,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: client-build
-          path: client/build
+          path: client/dist
           retention-days: 7
 
   client-test:
@@ -132,10 +130,10 @@ jobs:
           cache-dependency-path: client/package-lock.json
 
       - name: 📦 Install dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci --include=dev
 
       - name: 🧪 Run tests
-        run: npm test -- --ci --watchAll=false --runInBand
+        run: npm test -- --maxWorkers=2
         env:
           CI: true
 
@@ -194,9 +192,8 @@ jobs:
       - name: 🔒 Client audit
         working-directory: client
         run: |
-          npm ci --legacy-peer-deps
-          npm audit --omit=dev --audit-level=high 2>&1 || true
-        continue-on-error: true
+          npm ci --include=dev
+          npm audit --include=dev --audit-level=high
 
       - name: 🔒 Server audit
         working-directory: server
@@ -210,7 +207,7 @@ jobs:
           echo "### 🔒 Security Audit Results" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Client:**" >> $GITHUB_STEP_SUMMARY
-          cd client && npm audit --omit=dev 2>&1 | tail -5 >> $GITHUB_STEP_SUMMARY || true
+          cd client && npm audit --include=dev 2>&1 | tail -5 >> $GITHUB_STEP_SUMMARY || true
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Server:**" >> $GITHUB_STEP_SUMMARY
           cd ../server && npm audit --omit=dev 2>&1 | tail -5 >> $GITHUB_STEP_SUMMARY || true

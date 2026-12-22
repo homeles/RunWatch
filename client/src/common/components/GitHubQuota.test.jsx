@@ -5,8 +5,8 @@ import { socket } from '../../api/socketService';
 import GitHubQuota from './GitHubQuota';
 import { quotaSummary, quotaTone, resetLabel, updateQuotas } from '../utils/quotas';
 
-jest.mock('../../api/apiService', () => ({ getRateLimits: jest.fn() }));
-jest.mock('../../api/socketService', () => ({ socket: { on: jest.fn(), off: jest.fn() } }));
+vi.mock('../../api/apiService', () => ({ default: { getRateLimits: vi.fn() } }));
+vi.mock('../../api/socketService', () => ({ socket: { on: vi.fn(), off: vi.fn() } }));
 const now = Date.now();
 const alpha = {
   id: 7,
@@ -27,7 +27,7 @@ const beta = {
   checkedAt: now,
 };
 const rows = [beta, alpha];
-afterEach(() => jest.clearAllMocks());
+afterEach(() => vi.clearAllMocks());
 
 test('all organizations uses the smallest percentage, not a sum or smallest absolute count', () => {
   expect(quotaSummary(rows, '', now).selected).toBe(alpha);

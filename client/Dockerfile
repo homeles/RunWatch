@@ -7,7 +7,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install dependencies strictly from lockfile
-RUN npm ci --legacy-peer-deps
+RUN npm ci --include=dev
 
 # Copy source
 COPY . .
@@ -28,9 +28,9 @@ FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Copy built files from build stage
-COPY --from=build /app/build /usr/share/nginx/html
+COPY --from=build /app/dist /usr/share/nginx/html
 
-# Copy entrypoint script for runtime environment variable replacement
+# Copy entrypoint script for runtime client URL configuration
 COPY docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
 

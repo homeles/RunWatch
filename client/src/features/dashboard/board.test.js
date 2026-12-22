@@ -1,5 +1,5 @@
 import { groupDemoRuns, jobTotals } from './board';
-jest.mock('../../api/apiService', () => ({}));
+vi.mock('../../api/apiService', () => ({ default: {} }));
 const doc = (id, repo, conclusion) => ({
   repository: { fullName: repo },
   workflow: { name: 'CI (unit)' },

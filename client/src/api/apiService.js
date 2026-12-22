@@ -1,10 +1,8 @@
 import axios from 'axios';
+import { apiUrl as API_URL } from './endpoints';
 
 // Sanitize external values before embedding in log messages to prevent log injection.
 const sanitizeLog = (v) => (v == null ? '' : String(v).replace(/\p{Cc}/gu, ' '));
-
-// Use the environment variables, falling back to development defaults if not set
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost/api';
 
 // Axios instance with 429 retry logic (exponential backoff)
 const api = axios.create();

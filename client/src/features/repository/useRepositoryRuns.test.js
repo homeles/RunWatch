@@ -3,14 +3,14 @@ import apiService from '../../api/apiService';
 import { socket } from '../../api/socketService';
 import useRepositoryRuns from './useRepositoryRuns';
 
-jest.mock('../../api/apiService', () => ({ getRepoWorkflowRuns: jest.fn() }));
-jest.mock('../../api/socketService', () => ({ socket: { on: jest.fn(), off: jest.fn() } }));
+vi.mock('../../api/apiService', () => ({ default: { getRepoWorkflowRuns: vi.fn() } }));
+vi.mock('../../api/socketService', () => ({ socket: { on: vi.fn(), off: vi.fn() } }));
 
 const item = { repository: { fullName: 'org/app' }, workflow: { name: 'CI / QA' }, run: { id: 2 } };
 
 afterEach(() => {
-  jest.useRealTimers();
-  jest.clearAllMocks();
+  vi.useRealTimers();
+  vi.clearAllMocks();
 });
 
 test('a stale response cannot replace a newer refresh', async () => {
@@ -35,21 +35,21 @@ test('a stale response cannot replace a newer refresh', async () => {
 });
 
 test('scoped socket updates coalesce after sync, and deleted runs disappear immediately', async () => {
-  jest.useFakeTimers();
   apiService.getRepoWorkflowRuns.mockResolvedValue({ data: [item] });
   const { result } = renderHook(() => useRepositoryRuns('org/app', 'CI / QA'));
   await waitFor(() => expect(result.current.loading).toBe(false));
+  vi.useFakeTimers();
   const events = Object.fromEntries(socket.on.mock.calls);
   events.workflowUpdate({ ...item, workflow: { name: 'Other' } });
   events.workflowJobsUpdate({ ...item, repository: { fullName: 'org/other' } });
   await act(async () => {
-    jest.advanceTimersByTime(500);
+    vi.advanceTimersByTime(500);
   });
   expect(apiService.getRepoWorkflowRuns).toHaveBeenCalledTimes(1);
   events.workflowUpdate(item);
   events.workflowJobsUpdate(item);
   await act(async () => {
-    jest.advanceTimersByTime(500);
+    vi.advanceTimersByTime(500);
   });
   expect(apiService.getRepoWorkflowRuns).toHaveBeenCalledTimes(2);
   act(() => {

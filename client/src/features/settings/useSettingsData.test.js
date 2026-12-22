@@ -3,12 +3,14 @@ import apiService from '../../api/apiService';
 import { socket } from '../../api/socketService';
 import useSettingsData from './useSettingsData';
 
-jest.mock('../../api/socketService', () => ({ socket: { on: jest.fn(), off: jest.fn() } }));
-jest.mock('../../api/apiService', () => ({
-  getActiveSync: jest.fn(async () => ({ data: null })),
-  getOrganizations: jest.fn(async () => ({ data: [] })),
-  getSyncHistory: jest.fn(async () => ({ data: [] })),
-  getDatabaseStatus: jest.fn(async () => ({ ok: 1 })),
+vi.mock('../../api/socketService', () => ({ socket: { on: vi.fn(), off: vi.fn() } }));
+vi.mock('../../api/apiService', () => ({
+  default: {
+    getActiveSync: vi.fn(async () => ({ data: null })),
+    getOrganizations: vi.fn(async () => ({ data: [] })),
+    getSyncHistory: vi.fn(async () => ({ data: [] })),
+    getDatabaseStatus: vi.fn(async () => ({ ok: 1 })),
+  },
 }));
 
 test('the first handshake does not duplicate rate-limited reads, but a reconnect refreshes them', async () => {

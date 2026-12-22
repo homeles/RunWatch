@@ -1,34 +1,20 @@
 #!/bin/sh
-set -e
+set -eu
 
-# Runtime environment variable replacement in built JS bundles.
-#
-# The React build bakes in default API URLs (e.g. http://localhost/api).
-# When deploying to a different host (Kubernetes, remote server), pass
-# REACT_APP_API_URL and REACT_APP_WEBSOCKET_URL as runtime env vars
-# to override those defaults at container startup.
-#
-# IMPORTANT: If the env vars are NOT set, we skip replacement entirely
-# so the build-time defaults remain intact (required for docker-compose
-# where nginx proxies /api to the backend).
-
-if [ -n "${REACT_APP_API_URL}" ] || [ -n "${REACT_APP_WEBSOCKET_URL}" ]; then
-  echo "Runtime env override detected — replacing API URLs in JS bundles..."
-  for file in /usr/share/nginx/html/static/js/*.js; do
-    if [ -f "$file" ]; then
-      echo "  Processing $file..."
-      if [ -n "${REACT_APP_API_URL}" ]; then
-        sed -i "s|http://localhost/api|${REACT_APP_API_URL}|g" "$file"
-      fi
-      if [ -n "${REACT_APP_WEBSOCKET_URL}" ]; then
-        sed -i "s|ws://localhost|${REACT_APP_WEBSOCKET_URL}|g" "$file"
-      fi
-    fi
-  done
-  echo "URL replacement complete."
-else
-  echo "No runtime API URL overrides set — using build-time defaults."
+# Keep hashed Vite assets immutable. Only these two public URLs go to the browser.
+api=${REACT_APP_API_URL:-}
+socket=${REACT_APP_WEBSOCKET_URL:-}
+# The bundled stub is enough when there are no runtime overrides.
+if [ -z "$api$socket" ]; then
+  exec "$@"
 fi
+case "$api$socket" in
+  *\"*|*\\*|*[[:cntrl:]]*)
+    echo 'Invalid character in a RunWatch client URL' >&2
+    exit 1
+    ;;
+esac
+printf 'window.__RUNWATCH_CONFIG__ = {"apiUrl":"%s","socketUrl":"%s"};\n' \
+  "$api" "$socket" > /usr/share/nginx/html/runtime-config.js
 
-echo "Starting Nginx..."
 exec "$@"
